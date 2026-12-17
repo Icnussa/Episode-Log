@@ -67,7 +67,7 @@ header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; b
 .card { border: 0; padding: 0; background: none; text-align: left; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .poster { position: relative; aspect-ratio: 2 / 3; width: 100%; max-width: 100%; border-radius: 12px; overflow: hidden; background: var(--surface-2); box-shadow: var(--shadow); }
 .poster img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.poster .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; font-family: var(--display); font-weight: 800; font-size: 20px; color: var(--muted); background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
+.poster .ph { position: absolute; inset: 0; display: grid; place-items: center; padding: 12px; text-align: center; font-family: var(--display); font-weight: 800; font-size: var(--ph, 20px); overflow-wrap: anywhere; color: var(--muted); background: linear-gradient(160deg, var(--surface-2), var(--surface)); }
 .badge { position: absolute; top: 8px; right: 8px; min-width: 42px; padding: 3px 8px; border-radius: 8px; font-weight: 800; font-size: 15px; text-align: center; font-variant-numeric: tabular-nums; }
 .card .name { font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .card .sub { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -218,6 +218,29 @@ input[type=number] { width: 84px; }
 .switch input:checked::after { transform: translateX(18px); }
 .backup { display: grid; justify-items: center; gap: 10px; margin-top: 32px; }
 .backup .row { display: flex; gap: 10px; }
+/* Rewatches: past watches list, read-only past grid, compare */
+.hero .watch-tag { font-size: 12.5px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.hero .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn.small { padding: 7px 12px; font-size: 13.5px; }
+.watch-list { display: grid; gap: 10px; }
+.watch-list button { border: 1px solid var(--line); background: var(--surface); border-radius: 14px; padding: 12px 14px; display: flex; align-items: center; gap: 12px; text-align: left; width: 100%; }
+.watch-list .txt { flex: 1; min-width: 0; display: grid; }
+.watch-list .txt b { font-size: 16px; overflow-wrap: anywhere; }
+.watch-list .txt span { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.watch-list .badge { position: static; }
+.watch-list .chev { color: var(--muted); font-size: 22px; }
+.pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 16px; }
+.diffs .ep { aspect-ratio: auto; min-height: 68px; background: var(--surface-2); color: var(--fg); cursor: default; }
+.diffs .ep:active { transform: none; }
+.diffs { grid-template-columns: repeat(auto-fill, minmax(66px, 1fr)); }
+.diffs .ep em { font-style: normal; font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.diffs .ep.up strong, .dv.up { color: var(--r-good); }
+.diffs .ep.down strong, .dv.down { color: var(--r-low); }
+.diffs .ep.same strong, .dv.same { color: var(--muted); }
+.diffs .ep.na { opacity: .45; }
+.ro-rating { font-size: 34px; font-weight: 800; text-align: center; border-radius: 12px; padding: 10px; font-variant-numeric: tabular-nums; }
+.ro-note { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 11px 12px; margin: 0; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -294,10 +317,32 @@ function fillOldDates(list) {
 }
 const isFullDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(v || "");
 const dateFmt = (iso) => { if (!isFullDate(iso)) return iso; const [y, m, d] = iso.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }); };
+// Every rating ever given, including past watches (a rewatched episode counts once per watch).
 function allEpisodes() {
   const out = [];
-  shows.forEach((s) => s.seasons.forEach((eps, si) => eps.forEach((r, ei) => { if (r != null && r > 0) out.push({ show: s, si, ei, r, date: s.logged?.[si + ":" + ei] || null }); })));
+  shows.forEach((s) => [s, ...(s.watches || [])].forEach((w) => w.seasons.forEach((eps, si) => eps.forEach((r, ei) => { if (r != null && r > 0) out.push({ show: s, si, ei, r, date: w.logged?.[si + ":" + ei] || null }); }))));
   return out;
+}
+
+/* ---------- rewatches ---------- */
+// show.watches = [{ id, name, ended: "YYYY-MM-DD", seasons, logged, notes }], oldest first.
+// Optional and additive: shows without it are simply on their first watch, so old data and old backups load unchanged.
+const pastWatches = (s) => (Array.isArray(s?.watches) ? s.watches : []);
+const watchById = (s, wid) => (wid === "current" ? { id: "current", name: "Current watch", seasons: s.seasons, logged: s.logged, notes: s.notes } : pastWatches(s).find((w) => w.id === wid));
+const defaultWatchName = (s) => (pastWatches(s).length ? `Rewatch ${pastWatches(s).length}` : "First watch");
+const diffOf = (a, b) => (a > 0 && b > 0 ? Math.round((b - a) * 10) / 10 : null);
+const diffFmt = (d) => (d == null ? "–" : d === 0 ? "0" : (d > 0 ? "+" : "−") + fmt(Math.abs(d)));
+const diffCls = (d) => (d == null ? "na" : d > 0 ? "up" : d < 0 ? "down" : "same");
+function startRewatch(name) {
+  const s = structuredClone(shows.find((x) => x.id === view.id));
+  const w = { id: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || defaultWatchName(s), ended: today(),
+    seasons: structuredClone(s.seasons), logged: { ...(s.logged || {}) }, notes: { ...(s.notes || {}) } };
+  s.watches = [...pastWatches(s), w];
+  s.seasons = s.seasons.map((eps) => eps.map(() => null));
+  s.logged = {};
+  s.notes = {};
+  s.updated = Date.now();
+  persist(s);
 }
 function loadLocal() { try { return JSON.parse(localStorage.getItem(LS_KEY) || "[]"); } catch { return []; } }
 
@@ -521,8 +566,17 @@ const legend = `<div class="legend" aria-label="Color key">
 
 function render() {
   const app = $("#app");
+  const vs = shows.find((x) => x.id === view.id);
+  if (["watches", "watch", "compare"].includes(view.name) && !vs) { view = { name: "library" }; return render(); }
+  if (view.name === "watch" && !watchById(vs, view.wid)) { view = { name: "watches", id: vs.id }; return render(); }
   if (view.name === "profile") {
     app.innerHTML = renderProfile();
+  } else if (view.name === "watches") {
+    app.innerHTML = renderWatches(vs);
+  } else if (view.name === "watch") {
+    app.innerHTML = renderPastWatch(vs, watchById(vs, view.wid));
+  } else if (view.name === "compare") {
+    app.innerHTML = renderCompare(vs);
   } else if (view.name === "show") {
     const s = shows.find((x) => x.id === view.id);
     if (!s) { view = { name: "library" }; return render(); }
@@ -557,13 +611,14 @@ function renderLibrary() {
 function renderShow(s) {
   const st = statsOf(showEps(s));
   return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to all series">‹</button>
-    <div class="brand"></div><button class="btn" data-act="edit">Edit</button></header>
+    <div class="brand"></div><button class="btn" data-act="watches">Past watches${pastWatches(s).length ? ` (${pastWatches(s).length})` : ""}</button><button class="btn" data-act="edit">Edit</button></header>
     <div class="hero"><div class="poster">${posterHTML(s)}</div>
-      <div class="meta"><h2>${esc(s.name)}</h2>
+      <div class="meta">${pastWatches(s).length ? `<span class="watch-tag">Rewatch ${pastWatches(s).length}</span>` : ""}<h2>${esc(s.name)}</h2>
         <div class="stats">
           <div class="stat"><b class="avgchip">${avgFmt(st.avg)}</b>Average</div>
           <div class="stat"><b>${st.rated}/${st.total}</b>Rated</div>
-        </div></div></div>
+        </div>
+        <div class="actions"><button class="btn small" data-act="new-rewatch">↻ New rewatch</button></div></div></div>
     ${legend}
     ${st.rated ? `<section class="graph-card"><h3>Your ratings</h3>${histHTML(showEps(s), "show")}</section>` : ""}
     <div class="seasons">${s.seasons.map((eps, si) => {
@@ -576,6 +631,65 @@ function renderShow(s) {
     }).join("")}</div>
     <section class="predictions"><div class="season-head"><h3>Predictions</h3><span class="saved" id="pred-saved" aria-live="polite"></span></div>
       <textarea id="f-predictions" rows="5" maxlength="20000" placeholder="Who survives? Who's the traitor? How does it end? Write your theories here and see if you were right.">${esc(s.predictions || "")}</textarea></section>`;
+}
+
+function renderWatches(s) {
+  const list = [...pastWatches(s)].reverse();
+  return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to ${esc(s.name)}">‹</button>
+    <div class="title">Past watches</div>${list.length ? `<button class="btn primary" data-act="compare">Compare</button>` : ""}</header>
+    <div class="hero" style="align-items:center"><div class="poster" style="width:72px;--ph:12px">${posterHTML(s)}</div><div class="meta"><h2 style="font-size:24px">${esc(s.name)}</h2></div></div>
+    ${list.length ? `<div class="watch-list">${list.map((w) => { const st = statsOf(w.seasons.flat());
+      return `<button data-watch="${w.id}"><div class="txt"><b>${esc(w.name)}</b><span>${st.rated}/${st.total} rated${w.ended ? " · saved " + dateFmt(w.ended) : ""}</span></div>
+        <span class="badge ${tier(st.avg)}">${avgFmt(st.avg)}</span><span class="chev" aria-hidden="true">›</span></button>`; }).join("")}</div>`
+      : `<div class="empty"><h2>No past watches yet</h2><p>When you start a rewatch, your current ratings are saved here and every episode goes back to blank.</p>
+        <button class="btn primary" data-act="new-rewatch">↻ New rewatch</button></div>`}`;
+}
+
+function renderPastWatch(s, w) {
+  const st = statsOf(w.seasons.flat());
+  return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to past watches">‹</button>
+    <div class="title">${esc(w.name)}</div><button class="btn" data-act="edit-watch">Rename</button></header>
+    <div class="hero"><div class="poster">${posterHTML(s)}</div>
+      <div class="meta"><span class="watch-tag">${esc(w.name)}</span><h2>${esc(s.name)}</h2>
+        <div class="stats"><div class="stat"><b>${avgFmt(st.avg)}</b>Average</div><div class="stat"><b>${st.rated}/${st.total}</b>Rated</div>
+          ${w.ended ? `<div class="stat"><b>${dateFmt(w.ended)}</b>Saved</div>` : ""}</div>
+        <div class="actions"><button class="btn small primary" data-act="compare" data-wid="${w.id}">Compare with current</button></div></div></div>
+    ${legend}
+    ${st.rated ? `<section class="graph-card"><h3>Ratings</h3>${histHTML(w.seasons.flat(), "watch")}</section>` : ""}
+    <div class="seasons">${w.seasons.map((eps, si) => { const ss = statsOf(eps);
+      return `<section class="season"><div class="season-head"><h3>Season ${si + 1}</h3><span class="sub">${ss.rated}/${ss.total}</span>
+        <span class="badge ${tier(ss.avg)}" style="position:static">${avgFmt(ss.avg)}</span></div>
+        <div class="eps">${eps.map((r, ei) => `<button class="ep ${tier(r)}" data-pastep="${si}:${ei}" aria-label="Season ${si + 1} episode ${ei + 1}, ${r ? "rated " + fmt(r) : "unrated"}">
+          ${w.notes?.[si + ":" + ei] ? '<i class="dot" aria-label="Has notes"></i>' : ""}<small>E${ei + 1}</small><strong>${r ? fmt(r) : "–"}</strong></button>`).join("")}</div></section>`; }).join("")}</div>`;
+}
+
+function renderCompare(s) {
+  const past = pastWatches(s);
+  const a = watchById(s, view.a) || past[past.length - 1], b = watchById(s, view.b) || watchById(s, "current");
+  const opts = (sel) => [...past, watchById(s, "current")].map((w) => `<option value="${w.id}" ${w.id === sel ? "selected" : ""}>${esc(w.name)}</option>`).join("");
+  const n = Math.max(a.seasons.length, b.seasons.length);
+  const diffs = [];
+  const seasons = Array.from({ length: n }, (_, si) => {
+    const ea = a.seasons[si] || [], eb = b.seasons[si] || [];
+    return Array.from({ length: Math.max(ea.length, eb.length) }, (_, ei) => { const d = diffOf(ea[ei], eb[ei]); if (d != null) diffs.push(d); return { ra: ea[ei], rb: eb[ei], d }; });
+  });
+  const avA = statsOf(a.seasons.flat()).avg, avB = statsOf(b.seasons.flat()).avg;
+  const avD = avA != null && avB != null ? Math.round((avB - avA) * 100) / 100 : null;
+  const cnt = (f) => diffs.filter(f).length;
+  return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to past watches">‹</button><div class="title">Compare</div><span style="width:40px"></span></header>
+    <div class="pickers"><label class="field">From<select id="f-cmp-a">${opts(a.id)}</select></label><label class="field">To<select id="f-cmp-b">${opts(b.id)}</select></label></div>
+    <div class="tiles" style="margin-bottom:8px">
+      <div class="stat"><b>${avgFmt(avA)}</b>${esc(a.name)}</div>
+      <div class="stat"><b>${avgFmt(avB)}</b>${esc(b.name)}</div>
+      <div class="stat"><b class="dv ${diffCls(avD)}">${avD == null ? "–" : (avD > 0 ? "+" : avD < 0 ? "−" : "") + avgFmt(Math.abs(avD))}</b>Average change</div></div>
+    <p class="hint" style="margin-bottom:16px">${diffs.length ? `<span class="dv up">${cnt((d) => d > 0)} higher</span> · <span class="dv down">${cnt((d) => d < 0)} lower</span> · ${cnt((d) => d === 0)} the same, out of ${diffs.length} episode${diffs.length === 1 ? "" : "s"} rated in both.`
+      : "No episode is rated in both watches yet. Differences show up here as you rate."}</p>
+    <div class="seasons">${seasons.map((eps, si) => { const sd = eps.filter((e) => e.d != null);
+      const sAvg = sd.length ? Math.round((sd.reduce((t, e) => t + e.d, 0) / sd.length) * 100) / 100 : null;
+      return `<section class="season"><div class="season-head"><h3>Season ${si + 1}</h3>
+        ${sAvg != null ? `<span class="sub">avg change <b class="dv ${diffCls(sAvg)}">${sAvg > 0 ? "+" : sAvg < 0 ? "−" : ""}${avgFmt(Math.abs(sAvg))}</b></span>` : ""}</div>
+        <div class="eps diffs">${eps.map((e, ei) => `<div class="ep ${diffCls(e.d)}" aria-label="Season ${si + 1} episode ${ei + 1}: ${e.ra ? fmt(e.ra) : "unrated"} then ${e.rb ? fmt(e.rb) : "unrated"}">
+          <small>E${ei + 1}</small><strong>${diffFmt(e.d)}</strong><em>${e.ra ? fmt(e.ra) : "–"} → ${e.rb ? fmt(e.rb) : "–"}</em></div>`).join("")}</div></section>`; }).join("")}</div>`;
 }
 
 const avatarInner = () => (profile.pic ? `<img src="${profile.pic}" alt="">` : PERSON);
@@ -599,7 +713,8 @@ function renderProfile() {
   const year = String(new Date().getFullYear());
   const thisYear = eps.filter((e) => e.date?.startsWith(year)).length;
   const undated = eps.filter((e) => !e.date).length;
-  const top = [...eps].sort((a, b) => b.r - a.r || (b.date || "").localeCompare(a.date || "")).slice(0, 5);
+  const seen = new Set(); // a rewatched episode shows up once, with its best rating
+  const top = [...eps].sort((a, b) => b.r - a.r || (b.date || "").localeCompare(a.date || "")).filter((e) => { const k = e.show.id + "|" + e.si + ":" + e.ei; return !seen.has(k) && seen.add(k); }).slice(0, 5);
   const most = shows.map((s) => ({ s, n: statsOf(showEps(s)).rated })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 5);
   const favs = profile.favourites.map((id) => shows.find((s) => s.id === id) || null);
   return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to all series">‹</button>
@@ -691,6 +806,35 @@ function renderSheet() {
     updateRateSheet(scrim);
     setTimeout(() => $("#f-rating")?.focus(), 50);
     return;
+  } else if (sheet.type === "rewatch") {
+    const s = shows.find((x) => x.id === view.id);
+    const st = statsOf(showEps(s));
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Start a rewatch">
+      <div class="row"><h3 class="grow">Start a rewatch?</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <p class="hint" style="font-size:14px">Your ${st.rated} rating${st.rated === 1 ? "" : "s"} for ${esc(s.name)} will be saved under <b>Past watches</b>, along with their notes and dates. Every episode then goes back to blank so you can rate it again. Your poster, banners and predictions stay as they are.</p>
+      <label class="field">Name the watch you're saving<input type="text" id="f-watch-name" value="${esc(defaultWatchName(s))}" maxlength="60" autocomplete="off"></label>
+      <div class="row"><button class="btn ghost" data-act="close">Cancel</button><button class="btn primary grow" data-act="rewatch-yes">Save and start rewatch</button></div></div>`;
+  } else if (sheet.type === "watch-edit") {
+    const s = shows.find((x) => x.id === view.id), w = watchById(s, view.wid);
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Rename watch">
+      <div class="row"><h3 class="grow">Rename watch</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <label class="field">Name<input type="text" id="f-watch-name" value="${esc(w.name)}" maxlength="60" autocomplete="off"></label>
+      <div class="row"><button class="btn primary grow" data-act="watch-save">Save</button></div>
+      ${sheet.confirmDelete
+        ? `<div class="confirm"><b>Delete ${esc(w.name)} and all of its ratings? This can't be undone.</b>
+            <div class="row"><button class="btn danger" data-act="watch-delete-yes">Delete</button><button class="btn" data-act="watch-delete-no">Keep it</button></div></div>`
+        : `<button class="btn danger" data-act="watch-delete">Delete this watch</button>`}</div>`;
+  } else if (sheet.type === "pastep") {
+    const s = shows.find((x) => x.id === view.id), w = watchById(s, view.wid);
+    const k = sheet.season + ":" + sheet.ep, r = w.seasons[sheet.season]?.[sheet.ep], lg = w.logged?.[k], note = w.notes?.[k];
+    const now = s.seasons[sheet.season]?.[sheet.ep], d = diffOf(r, now);
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Past rating">
+      <div class="row"><h3 class="grow">S${sheet.season + 1} · Episode ${sheet.ep + 1}</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <p class="hint">${esc(w.name)}</p>
+      <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
+      ${r && lg ? `<p class="hint">${isFullDate(lg) ? "Watched on " + dateFmt(lg) : "Watched in " + esc(lg)}</p>` : ""}
+      ${now ? `<p class="hint">Current watch: <b>${fmt(now)}</b>${d != null ? ` (<span class="dv ${diffCls(d)}">${diffFmt(d)}</span>)` : ""}</p>` : ""}
+      ${note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(note)}</p></div>` : ""}</div>`;
   } else if (sheet.type === "profile" && sheet.draft.crop) {
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Position your photo">
       <div class="row"><h3 class="grow">Move and zoom</h3><button class="iconbtn" data-act="crop-cancel" aria-label="Cancel">✕</button></div>
@@ -784,7 +928,7 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar]");
+  const el = e.target.closest("[data-act],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
   if (!el) return;
   if (el.classList.contains("scrim") && e.target !== el) return;
   const act = el.dataset.act;
@@ -792,6 +936,8 @@ document.addEventListener("click", (e) => {
   if (el.dataset.open) { view = { name: "show", id: el.dataset.open }; window.scrollTo(0, 0); return render(); }
   if (el.dataset.rate) { const [si, ei] = el.dataset.rate.split(":").map(Number); sheet = { type: "rate", season: si, ep: ei }; return renderSheet(); }
   if (el.dataset.val != null) return setRating(+el.dataset.val);
+  if (el.dataset.watch) { view = { name: "watch", id: view.id, wid: el.dataset.watch }; window.scrollTo(0, 0); return render(); }
+  if (el.dataset.pastep) { const [si, ei] = el.dataset.pastep.split(":").map(Number); sheet = { type: "pastep", season: si, ep: ei }; return renderSheet(); }
   if (el.dataset.fav != null) { sheet = { type: "fav", slot: +el.dataset.fav }; return renderSheet(); }
   if (el.dataset.pickfav) { profile.favourites[sheet.slot] = el.dataset.pickfav; saveProfile(); sheet = null; return render(); }
   if (el.dataset.bar) {
@@ -804,7 +950,37 @@ document.addEventListener("click", (e) => {
   switch (act) {
     case "add": sheet = { type: "edit", draft: newDraft() }; renderSheet(); setTimeout(() => $("#f-name")?.focus(), 50); break;
     case "edit": sheet = { type: "edit", draft: structuredClone(shows.find((x) => x.id === view.id)) }; renderSheet(); break;
-    case "back": view = { name: "library" }; window.scrollTo(0, 0); render(); break;
+    case "back":
+      view = view.name === "watches" ? { name: "show", id: view.id } : view.name === "watch" || view.name === "compare" ? { name: "watches", id: view.id } : { name: "library" };
+      window.scrollTo(0, 0); render(); break;
+    case "watches": view = { name: "watches", id: view.id }; window.scrollTo(0, 0); render(); break;
+    case "compare": view = { name: "compare", id: view.id, a: el.dataset.wid || null, b: "current" }; window.scrollTo(0, 0); render(); break;
+    case "new-rewatch": {
+      const s = shows.find((x) => x.id === view.id);
+      if (!statsOf(showEps(s)).rated) { toast("Rate some episodes first. There's nothing to save yet."); break; }
+      sheet = { type: "rewatch" }; renderSheet(); break;
+    }
+    case "rewatch-yes": {
+      const name = ($("#f-watch-name")?.value || "").trim();
+      sheet = null; view = { name: "show", id: view.id };
+      startRewatch(name); window.scrollTo(0, 0); toast(`Saved as "${name || "past watch"}". Ready for your rewatch.`); break;
+    }
+    case "edit-watch": sheet = { type: "watch-edit" }; renderSheet(); setTimeout(() => $("#f-watch-name")?.focus(), 50); break;
+    case "watch-save": {
+      const name = ($("#f-watch-name")?.value || "").trim();
+      if (!name) { toast("Give the watch a name."); break; }
+      const s = structuredClone(shows.find((x) => x.id === view.id));
+      s.watches = pastWatches(s).map((w) => (w.id === view.wid ? { ...w, name } : w));
+      sheet = null; persist(s); break;
+    }
+    case "watch-delete": sheet.confirmDelete = true; renderSheet(); break;
+    case "watch-delete-no": sheet.confirmDelete = false; renderSheet(); break;
+    case "watch-delete-yes": {
+      const s = structuredClone(shows.find((x) => x.id === view.id));
+      s.watches = pastWatches(s).filter((w) => w.id !== view.wid);
+      if (!s.watches.length) delete s.watches;
+      sheet = null; view = { name: "watches", id: s.id }; persist(s); toast("Watch deleted"); break;
+    }
     case "profile": view = { name: "profile" }; window.scrollTo(0, 0); render(); break;
     case "edit-profile": sheet = { type: "profile", draft: { username: profile.username, pic: profile.pic } }; renderSheet(); break;
     case "pick-avatar": $("#avatar-file").click(); break;
@@ -918,6 +1094,12 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("change", (e) => {
+  if (view.name !== "compare") return;
+  if (e.target.id === "f-cmp-a") { view.a = e.target.value; render(); }
+  if (e.target.id === "f-cmp-b") { view.b = e.target.value; render(); }
+});
+
+document.addEventListener("change", (e) => {
   if (e.target.id !== "f-darken" || sheet?.type !== "rate") return;
   const key = bKey(view.id, sheet.season, sheet.ep);
   if (banners[key]) putBanner(key, { ...banners[key], dark: e.target.checked }).then(renderSheet);
@@ -948,7 +1130,15 @@ $("#restore-file").addEventListener("change", async (e) => {
     const list = Array.isArray(data) ? data : data.shows;
     if (!Array.isArray(list) || !list.every((x) => x.id && Array.isArray(x.seasons))) throw new Error();
     fillOldDates(list);
-    list.forEach((x) => { const i = shows.findIndex((s) => s.id === x.id); if (i >= 0) shows[i] = x; else shows.push(x); });
+    list.forEach((x) => {
+      const i = shows.findIndex((s) => s.id === x.id);
+      if (i < 0) { shows.push(x); return; }
+      // Keep any past watches on this phone that the backup doesn't have (e.g. restoring an older backup).
+      const mine = pastWatches(shows[i]), theirs = pastWatches(x);
+      const extra = mine.filter((w) => !theirs.some((t) => t.id === w.id));
+      if (extra.length) x.watches = [...theirs, ...extra].sort((p, q) => (p.ended || "").localeCompare(q.ended || ""));
+      shows[i] = x;
+    });
     saveLocal();
     if (data.profile && !Array.isArray(data)) { profile = normProfile(data.profile); saveProfile(); }
     if (data.banners && typeof data.banners === "object" && !Array.isArray(data)) {
