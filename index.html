@@ -25,7 +25,7 @@ img { max-width: 100%; }
   --bg: #f3f2f7; --surface: #ffffff; --surface-2: #e8e7ef; --fg: #17161f; --muted: #6b6980;
   --line: #d9d7e3; --accent: #5b3fd9; --accent-fg: #ffffff; --danger: #c62f3c;
   --r-top: #6fcfff; --r-good: #3dbb62; --r-mid: #f2c531; --r-low: #e5484d; --r-none: #b9b7c6;
-  --r-ink: #10141c; --r-none-ink: #4b4a58;
+  --r-ink: #000000; --r-none-ink: #4b4a58;
   --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
   --body: "Figtree", system-ui, -apple-system, "Segoe UI", sans-serif;
   --shadow: 0 10px 30px rgb(20 16 40 / .18);
@@ -112,6 +112,8 @@ textarea { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1.5px s
 .t-good { background: var(--r-good); color: var(--r-ink); }
 .t-mid { background: var(--r-mid); color: var(--r-ink); }
 .t-low { background: var(--r-low); color: var(--r-ink); }
+/* Text on a coloured rating is always black, whatever the element's own text colour (e.g. stat tiles in dark mode) */
+:is(.t-top, .t-good, .t-mid, .t-low) { color: var(--r-ink) !important; }
 .t-none { background: var(--r-none); color: var(--r-none-ink); }
 
 /* Sheets */
@@ -261,12 +263,15 @@ select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px sol
 .ov-tiles .stat { text-align: left; font: inherit; font-size: 12px; color: var(--muted); display: grid; justify-items: start; align-content: start; }
 .ov-tiles .stat b { font-family: var(--display); font-size: 22px; justify-self: start; display: inline-block; border-radius: 8px; padding: 0 6px; margin-bottom: 2px; }
 .ov-tiles .stat:first-child b { padding: 0; }
+.ov-tiles .ex { display: flex; align-items: baseline; gap: 4px; margin-bottom: 2px; }
+.ov-tiles .ex b { margin-bottom: 0; }
+.ov-tiles .ex em { font-style: normal; font-weight: 800; font-size: 13px; color: var(--fg); }
 .heat { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
-.heat table { border-collapse: separate; border-spacing: 4px; margin: 0 auto; }
-.heat th { font-size: 11.5px; color: var(--muted); font-weight: 700; padding: 0 4px; text-align: center; font-variant-numeric: tabular-nums; }
+.heat table { border-collapse: separate; border-spacing: 3px; margin: 0 auto; width: 100%; max-width: 480px; }
+.heat th { font-size: 11.5px; color: var(--muted); font-weight: 700; padding: 0 2px; text-align: center; font-variant-numeric: tabular-nums; }
 .heat thead th { position: sticky; top: 0; }
 .heat td { padding: 0; }
-.hc { display: grid; place-items: center; width: 46px; height: 32px; border: 0; border-radius: 7px; font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; padding: 0; }
+.hc { display: grid; place-items: center; width: 100%; min-width: 34px; height: 32px; border: 0; border-radius: 7px; font-weight: 800; font-size: 14px; font-variant-numeric: tabular-nums; padding: 0; }
 button.hc:active { transform: scale(.94); }
 .heat .avg-row th { padding-top: 6px; }
 .heat .avg-row td { padding-top: 6px; }
@@ -791,6 +796,14 @@ function renderOverview(s) {
   const flat = [];
   w.seasons.forEach((eps, si) => eps.forEach((r, ei) => { if (r > 0) flat.push({ si, ei, r }); }));
   const best = [...flat].sort((a, b) => b.r - a.r)[0], worst = [...flat].sort((a, b) => a.r - b.r)[0];
+  const ties = (x) => flat.filter((e) => e.r === x.r);
+  // One episode: tap opens it. A tie: shows ×N and tap lists every episode with that rating.
+  const extreme = (x, label) => { const tt = ties(x);
+    return `<button class="stat" ${tt.length > 1 ? `data-eplist="${x.r}:${label}"` : `data-ovep="${x.si}:${x.ei}"`}><span class="ex"><b class="${tier(x.r)}">${fmt(x.r)}</b>${tt.length > 1 ? `<em>×${tt.length}</em>` : ""}</span>${label} · ${tt.length > 1 ? `${tt.length} episodes` : epLbl(x)}</button>`; };
+  // Season bars: when the averages are close together, start the bars above zero so the differences are easy to see.
+  const sv = seasonAvgs.filter((a) => a != null), sHi = Math.max(...sv), sLo = Math.min(...sv), spread = sHi - sLo;
+  const sBase = spread > 0 ? Math.max(0, sLo - Math.max(spread * 0.15, 0.15)) : 0;
+  const barPx = (a) => (a == null ? 2 : spread > 0 ? Math.round(16 + ((a - sBase) / (sHi - sBase)) * 104) : 120);
   const epLbl = (e) => `S${e.si + 1} · E${e.ei + 1}`;
   return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to all series">‹</button>
     <div class="brand"></div>${past.length ? `<button class="btn" data-act="watches">Past watches</button>` : ""}<button class="btn" data-act="edit">Edit</button></header>
@@ -807,8 +820,8 @@ function renderOverview(s) {
       <span class="sub">${st.rated}/${st.total} rated</span>${past.length ? `<span class="badge ${tier(st.avg)}" style="position:static">${avgFmt(st.avg)}</span>` : ""}</div>
       ${st.rated ? `<div class="ov-tiles">
         <div class="stat"><b>${avgFmt(st.avg)}</b>${wid === "latest" ? "Series rating" : past.length ? "This watch's average" : "Average"}</div>
-        ${best ? `<button class="stat" data-ovep="${best.si}:${best.ei}"><b class="${tier(best.r)}">${fmt(best.r)}</b>Best · ${epLbl(best)}</button>` : ""}
-        ${worst && flat.length > 1 ? `<button class="stat" data-ovep="${worst.si}:${worst.ei}"><b class="${tier(worst.r)}">${fmt(worst.r)}</b>Lowest · ${epLbl(worst)}</button>` : ""}</div>` : ""}
+        ${best ? extreme(best, "Best") : ""}
+        ${worst && flat.length > 1 && worst.r !== best.r ? extreme(worst, "Lowest") : ""}</div>` : ""}
       <div class="heat" role="table" aria-label="Episode ratings, seasons across, episodes down">
         <table><thead><tr><th></th>${w.seasons.map((_, si) => `<th scope="col">S${si + 1}</th>`).join("")}</tr></thead>
         <tbody>${Array.from({ length: rows }, (_, ei) => `<tr><th scope="row">E${ei + 1}</th>${w.seasons.map((eps, si) => ei < eps.length
@@ -816,7 +829,7 @@ function renderOverview(s) {
           : `<td></td>`).join("")}</tr>`).join("")}
           <tr class="avg-row"><th scope="row">Avg</th>${seasonAvgs.map((a) => `<td><span class="hc ${tier(a)}">${avgFmt(a)}</span></td>`).join("")}</tr></tbody></table></div>
       ${legend}
-      ${seasonAvgs.some((a) => a != null) && w.seasons.length > 1 ? `<div class="graph-card"><h3>Season averages</h3><div class="sbars">${seasonAvgs.map((a, si) => `<div class="sbar"><span>${avgFmt(a)}</span><i class="${tier(a)}" style="height:${a ? Math.round(8 + Math.max(0, a - 1) / 9 * 92) : 2}px"></i><small>S${si + 1}</small></div>`).join("")}</div></div>` : ""}
+      ${seasonAvgs.some((a) => a != null) && w.seasons.length > 1 ? `<div class="graph-card"><h3>Season averages</h3><div class="sbars">${seasonAvgs.map((a, si) => `<div class="sbar"><span>${avgFmt(a)}</span><i class="${tier(a)}" style="height:${barPx(a)}px"></i><small>S${si + 1}</small></div>`).join("")}</div></div>` : ""}
       ${st.rated ? `<div class="graph-card"><h3>How you rated</h3>${histHTML(w.seasons.flat(), "ov")}</div>` : ""}
       ${!st.rated ? `<div class="empty" style="padding:24px 12px"><p>No ratings ${past.length ? "in this watch " : ""}yet.</p><button class="btn primary" data-act="rate-eps">★ Rate episodes</button></div>` : ""}</section>`;
 }
@@ -964,6 +977,16 @@ function renderSheet() {
       ${r && lg ? `<p class="hint">${isFullDate(lg) ? "Watched on " + dateFmt(lg) : "Watched in " + esc(lg)}</p>` : ""}
       ${now ? `<p class="hint">Current watch: <b>${fmt(now)}</b>${d != null ? ` (<span class="dv ${diffCls(d)}">${diffFmt(d)}</span>)` : ""}</p>` : ""}
       ${note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(note)}</p></div>` : ""}</div>`;
+  } else if (sheet.type === "eplist") {
+    const s = shows.find((x) => x.id === view.id), w = overviewWatch(s, view.wid || mainWatchId(s));
+    const list = [];
+    w.seasons.forEach((eps, si) => eps.forEach((r, ei) => { if (r === sheet.r) list.push({ si, ei }); }));
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Episodes rated ${fmt(sheet.r)}">
+      <div class="row"><h3 class="grow">${esc(sheet.label)}: ${list.length} episodes</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <div class="ro-rating ${tier(sheet.r)}">${fmt(sheet.r)}</div>
+      ${pastWatches(s).length ? `<p class="hint">${esc(w.name)}</p>` : ""}
+      <div class="watch-list">${list.map((e) => `<button data-ovep="${e.si}:${e.ei}"><div class="txt"><b>Season ${e.si + 1} · Episode ${e.ei + 1}</b>${s.notes?.[e.si + ":" + e.ei] && w.id === "current" ? `<span>Has notes</span>` : ""}</div>
+        <span class="badge ${tier(sheet.r)}">${fmt(sheet.r)}</span><span class="chev" aria-hidden="true">›</span></button>`).join("")}</div></div>`;
   } else if (sheet.type === "ephist") {
     const s = shows.find((x) => x.id === view.id), k = sheet.season + ":" + sheet.ep;
     const hist = allWatches(s).map((w) => ({ w, r: w.seasons[sheet.season]?.[sheet.ep], lg: w.logged?.[k], note: w.notes?.[k] }));
@@ -1073,13 +1096,14 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act],[data-sort],[data-ovwatch],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
+  const el = e.target.closest("[data-act],[data-eplist],[data-sort],[data-ovwatch],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
   if (!el) return;
   if (el.classList.contains("scrim") && e.target !== el) return;
   const act = el.dataset.act;
 
   if (el.dataset.sort) { librarySort = el.dataset.sort; try { localStorage.setItem(SORT_KEY, librarySort); } catch {} return render(); }
   if (el.dataset.ovwatch) { view = { ...view, wid: el.dataset.ovwatch }; return render(); }
+  if (el.dataset.eplist) { const [r, label] = el.dataset.eplist.split(":"); sheet = { type: "eplist", r: +r, label }; return renderSheet(); }
   if (el.dataset.ovep) { const [si, ei] = el.dataset.ovep.split(":").map(Number); sheet = { type: "ephist", season: si, ep: ei }; return renderSheet(); }
   if (el.dataset.open) { view = { name: "overview", id: el.dataset.open }; window.scrollTo(0, 0); return render(); }
   if (el.dataset.rate) { const [si, ei] = el.dataset.rate.split(":").map(Number); sheet = { type: "rate", season: si, ep: ei }; return renderSheet(); }
