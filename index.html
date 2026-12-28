@@ -851,12 +851,20 @@ let shownYear = new Date().getFullYear();
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible" || new Date().getFullYear() === shownYear) return;
   shownYear = new Date().getFullYear();
+  statsYear = String(shownYear);
   if (view.name === "profile") render();
 });
+let statsYear = String(new Date().getFullYear());
 function renderProfile() {
   const eps = allEpisodes();
-  const year = String(new Date().getFullYear());
-  const thisYear = eps.filter((e) => e.date?.startsWith(year)).length;
+  const nowYear = String(new Date().getFullYear());
+  // Past years can be picked; the current year is always the default when the profile opens.
+  const years = [...new Set([nowYear, ...eps.map((e) => (e.date || "").slice(0, 4)).filter((y) => /^\d{4}$/.test(y))])].sort().reverse();
+  if (!years.includes(statsYear)) statsYear = nowYear;
+  const year = statsYear;
+  const yEps = eps.filter((e) => e.date?.startsWith(year));
+  const thisYear = yEps.length;
+  const ySeries = new Set(yEps.map((e) => e.show.id)).size;
   const undated = eps.filter((e) => !e.date).length;
   const seen = new Set(); // a rewatched episode shows up once, with its best rating
   const top = [...eps].sort((a, b) => b.r - a.r || (b.date || "").localeCompare(a.date || "")).filter((e) => { const k = e.show.id + "|" + e.si + ":" + e.ei; return !seen.has(k) && seen.add(k); }).slice(0, 5);
@@ -869,10 +877,13 @@ function renderProfile() {
     <section class="sec"><h3>Favourites</h3><div class="favs">${favs.map((s, i) => s
       ? `<button class="poster" data-fav="${i}" aria-label="Favourite ${i + 1}: ${esc(s.name)}. Tap to change">${posterHTML(s)}</button>`
       : `<button class="poster add" data-fav="${i}" aria-label="Pick favourite ${i + 1}">＋</button>`).join("")}</div></section>
-    <section class="sec"><h3>Stats</h3><div class="tiles">
+    <section class="sec"><h3>Stats</h3>
+      ${years.length > 1 ? `<div class="sortbar" role="group" aria-label="Year">${years.map((y) => `<button class="${y === year ? "sel" : ""}" data-statyear="${y}" aria-pressed="${y === year}">${y}</button>`).join("")}</div>` : ""}
+      <div class="tiles">
       <div class="stat"><b>${thisYear}</b>Episodes in ${year}</div>
-      <div class="stat"><b>${eps.length}</b>Episodes rated</div>
-      <div class="stat"><b>${avgFmt(statsOf(eps.map((e) => e.r)).avg)}</b>Average</div></div>
+      <div class="stat"><b>${avgFmt(statsOf(yEps.map((e) => e.r)).avg)}</b>Average in ${year}</div>
+      <div class="stat"><b>${ySeries}</b>Series in ${year}</div></div>
+      <p class="hint" style="margin-top:8px">All time: <b>${eps.length}</b> episode${eps.length === 1 ? "" : "s"} rated · average <b>${avgFmt(statsOf(eps.map((e) => e.r)).avg)}</b></p>
       ${undated ? `<p class="hint" style="margin-top:8px">${undated} episode${undated === 1 ? " was" : "s were"} rated before dates were tracked, so ${undated === 1 ? "it isn't" : "they aren't"} counted in ${year}. You can add a date from the episode's rating screen.</p>` : ""}</section>
     <section class="sec"><h3>Ratings</h3>${histHTML(eps.map((e) => e.r), "all")}</section>
     <section class="sec"><h3>Top rated episodes</h3>${top.length ? `<ol class="rank">${top.map((e, i) => `<li><span class="num">${i + 1}</span><div class="poster">${posterHTML(e.show)}</div>
@@ -1110,12 +1121,13 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act],[data-graphsrc],[data-eplist],[data-sort],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
+  const el = e.target.closest("[data-act],[data-statyear],[data-graphsrc],[data-eplist],[data-sort],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
   if (!el) return;
   if (el.classList.contains("scrim") && e.target !== el) return;
   const act = el.dataset.act;
 
   if (el.dataset.sort) { librarySort = el.dataset.sort; try { localStorage.setItem(SORT_KEY, librarySort); } catch {} return render(); }
+  if (el.dataset.statyear) { statsYear = el.dataset.statyear; return render(); }
   if (el.dataset.graphsrc) {
     const s = structuredClone(shows.find((x) => x.id === view.id));
     s.mainWatch = el.dataset.graphsrc; sheet = null; persist(s); return;
@@ -1173,7 +1185,7 @@ document.addEventListener("click", (e) => {
       if (!s.watches.length) delete s.watches;
       sheet = null; view = { name: "watches", id: s.id }; persist(s); toast("Watch deleted"); break;
     }
-    case "profile": view = { name: "profile" }; window.scrollTo(0, 0); render(); break;
+    case "profile": statsYear = String(new Date().getFullYear()); view = { name: "profile" }; window.scrollTo(0, 0); render(); break;
     case "edit-profile": sheet = { type: "profile", draft: { username: profile.username, pic: profile.pic } }; renderSheet(); break;
     case "pick-avatar": $("#avatar-file").click(); break;
     case "clear-avatar": sheet.draft.pic = null; renderSheet(); break;
