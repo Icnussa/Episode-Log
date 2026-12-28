@@ -252,13 +252,6 @@ select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px sol
 .ov-head { display: flex; align-items: center; gap: 10px; }
 .ov-head h3 { font-size: 20px; flex: 1; overflow-wrap: anywhere; }
 .ov-head .sub { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.watch-chips { display: flex; gap: 10px; overflow-x: auto; padding: 3px 2px 6px; scroll-snap-type: x mandatory; }
-.wchip { flex: none; scroll-snap-align: start; min-width: 132px; max-width: 180px; border: 1.5px solid var(--line); background: var(--surface); border-radius: 14px; padding: 10px 12px; display: grid; gap: 3px; text-align: left; }
-.wchip b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
-.wchip small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.wchip .badge { position: static; justify-self: start; font-size: 14px; }
-.wchip.sel { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent); }
-.ov-sec > .btn.small { justify-self: start; }
 .ov-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
 .ov-tiles .stat { text-align: left; font: inherit; font-size: 12px; color: var(--muted); display: grid; justify-items: start; align-content: start; }
 .ov-tiles .stat b { font-family: var(--display); font-size: 22px; justify-self: start; display: inline-block; border-radius: 8px; padding: 0 6px; margin-bottom: 2px; }
@@ -289,6 +282,11 @@ button.hc:active { transform: scale(.94); }
 .sortbar span { font-size: 12.5px; font-weight: 700; color: var(--muted); margin-right: 2px; }
 .sortbar button { border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 13px; font-weight: 700; font-size: 13.5px; }
 .sortbar button.sel { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+.src-note { border: 0; background: none; padding: 0; text-align: left; font-size: 12.5px; color: var(--muted); margin-top: -6px; }
+.src-note u { color: var(--accent); font-weight: 700; text-decoration: none; }
+.watch-list .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+.watch-list button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.watch-list button.on .radio { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 45%, transparent 50%); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
@@ -395,7 +393,7 @@ function latestSeasons(s) {
   });
 }
 const seriesStats = (s) => statsOf(latestSeasons(s).flat());
-const LATEST = { id: "latest", name: "Latest ratings" };
+const LATEST = { id: "latest", name: "Most recent" };
 // Which watch the series page shows: the one you picked as main, else the latest ratings once there are rewatches.
 function mainWatchId(s) {
   if (s.mainWatch === "latest" || s.mainWatch === "current" || pastWatches(s).some((w) => w.id === s.mainWatch)) return s.mainWatch;
@@ -783,14 +781,13 @@ function renderCompare(s) {
 }
 
 /* ---------- series overview: what you see when you open a series ---------- */
+const GEAR = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>`;
 // IMDb-style grid (seasons across, episodes down), each watch's own average, and which watch is the main one.
 function renderOverview(s) {
-  const main = mainWatchId(s), wid = view.wid || main;
+  const wid = mainWatchId(s);
   const w = overviewWatch(s, wid);
   const sr = seriesStats(s), past = pastWatches(s);
   const st = statsOf(w.seasons.flat());
-  const chips = [...allWatches(s)].reverse().map((x) => ({ x, st: statsOf(x.seasons.flat()) }));
-  if (past.length) chips.unshift({ x: LATEST, st: sr });
   const rows = Math.max(0, ...w.seasons.map((e) => e.length));
   const seasonAvgs = w.seasons.map((e) => statsOf(e).avg);
   const flat = [];
@@ -807,18 +804,15 @@ function renderOverview(s) {
   const barPx = (a) => (a == null ? 2 : sHi > sBase ? Math.round(16 + ((a - sBase) / (sHi - sBase)) * 104) : 120);
   const epLbl = (e) => `S${e.si + 1} · E${e.ei + 1}`;
   return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to all series">‹</button>
-    <div class="brand"></div>${past.length ? `<button class="btn" data-act="watches">Past watches</button>` : ""}<button class="btn" data-act="edit">Edit</button></header>
+    <div class="brand"></div>${past.length ? `<button class="btn" data-act="watches">Past watches</button>` : ""}<button class="btn" data-act="edit">Edit</button>
+    <button class="iconbtn" data-act="graph-settings" aria-label="Settings: choose which ratings this page shows">${GEAR}</button></header>
     <div class="hero"><div class="poster">${posterHTML(s)}</div>
       <div class="meta"><h2>${esc(s.name)}</h2>
         <div class="series-score"><b class="${tier(sr.avg)}">${avgFmt(sr.avg)}</b><span>Series rating<small>${past.length ? "Uses each episode's most recent rating" : `${sr.rated} of ${sr.total} episodes rated`}</small></span></div>
         <div class="actions"><button class="btn primary" data-act="rate-eps">★ Rate episodes</button></div></div></div>
-    ${past.length ? `<section class="ov-sec"><div class="ov-head"><h3>Watches</h3><span class="sub">Tap to view · ★ = main</span></div>
-      <div class="watch-chips">${chips.map(({ x, st: cs }) => `<button class="wchip${x.id === wid ? " sel" : ""}" data-ovwatch="${x.id}" aria-pressed="${x.id === wid}">
-        <span class="badge ${tier(cs.avg)}">${avgFmt(cs.avg)}</span><b>${x.id === main ? "★ " : ""}${esc(x.name)}</b><small>${x.id === "latest" ? "Series rating" : x.now ? `In progress · ${cs.rated}/${cs.total}` : `${cs.rated}/${cs.total} rated`}</small></button>`).join("")}</div>
-      ${wid === main ? `<p class="hint">★ ${esc(w.name)} is the main watch. It's what this page shows first.</p>`
-        : `<button class="btn small" data-act="set-main" data-wid="${wid}">★ Make ${esc(w.name)} the main watch</button>`}</section>` : ""}
     <section class="ov-sec"><div class="ov-head"><h3>${past.length ? esc(w.name) : "Episodes"}</h3>
       <span class="sub">${st.rated}/${st.total} rated</span>${past.length ? `<span class="badge ${tier(st.avg)}" style="position:static">${avgFmt(st.avg)}</span>` : ""}</div>
+      ${past.length ? `<button class="src-note" data-act="graph-settings">${wid === "latest" ? "Each episode's most recent rating from any watch" : `Ratings from ${esc(w.name)} only`} · <u>Change</u></button>` : ""}
       ${st.rated ? `<div class="ov-tiles">
         <div class="stat"><b>${avgFmt(st.avg)}</b>${wid === "latest" ? "Series rating" : past.length ? "This watch's average" : "Average"}</div>
         ${best ? extreme(best, "Best") : ""}
@@ -851,6 +845,14 @@ function histHTML(ratings, id) {
     <div class="cap" aria-live="polite">${total} rated · tap a column to see how many</div></div>`;
 }
 
+// "Episodes in <year>" counts only ratings logged in the phone's current calendar year, so it starts again from 0 on 1 January.
+// If the app was left open over New Year, redraw the profile when it comes back to the front.
+let shownYear = new Date().getFullYear();
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || new Date().getFullYear() === shownYear) return;
+  shownYear = new Date().getFullYear();
+  if (view.name === "profile") render();
+});
 function renderProfile() {
   const eps = allEpisodes();
   const year = String(new Date().getFullYear());
@@ -978,6 +980,17 @@ function renderSheet() {
       ${r && lg ? `<p class="hint">${isFullDate(lg) ? "Watched on " + dateFmt(lg) : "Watched in " + esc(lg)}</p>` : ""}
       ${now ? `<p class="hint">Current watch: <b>${fmt(now)}</b>${d != null ? ` (<span class="dv ${diffCls(d)}">${diffFmt(d)}</span>)` : ""}</p>` : ""}
       ${note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(note)}</p></div>` : ""}</div>`;
+  } else if (sheet.type === "graph-src") {
+    const s = shows.find((x) => x.id === view.id), cur = mainWatchId(s), past = pastWatches(s);
+    const opts = [...(past.length ? [{ x: LATEST, st: seriesStats(s), sub: "Each episode's most recent rating from any watch" }] : []),
+      ...[...allWatches(s)].reverse().map((x) => { const st = statsOf(x.seasons.flat()); return { x, st, sub: x.now ? `In progress · ${st.rated}/${st.total} rated` : `${st.rated}/${st.total} rated` }; })];
+    scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Ratings graphic settings">
+      <div class="row"><h3 class="grow">Settings</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <p class="hint" style="font-size:14px">Choose where the episode grid and its stats get their ratings from. The series rating always uses each episode's most recent rating.</p>
+      <div class="watch-list" role="radiogroup" aria-label="Ratings from">${opts.map(({ x, st, sub }) => `<button role="radio" aria-checked="${x.id === cur}" class="${x.id === cur ? "on" : ""}" data-graphsrc="${x.id}">
+        <span class="radio" aria-hidden="true"></span><div class="txt"><b>${x.id === "latest" ? esc(x.name) : wName(x)}</b><span>${sub}</span></div>
+        <span class="badge ${tier(st.avg)}">${avgFmt(st.avg)}</span></button>`).join("")}</div>
+      ${past.length ? "" : `<p class="hint">Once you start a rewatch, you can pick between your watches here, or use the most recent rating for each episode.</p>`}</div>`;
   } else if (sheet.type === "eplist") {
     const s = shows.find((x) => x.id === view.id), w = overviewWatch(s, view.wid || mainWatchId(s));
     const list = [];
@@ -1097,13 +1110,16 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act],[data-eplist],[data-sort],[data-ovwatch],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
+  const el = e.target.closest("[data-act],[data-graphsrc],[data-eplist],[data-sort],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
   if (!el) return;
   if (el.classList.contains("scrim") && e.target !== el) return;
   const act = el.dataset.act;
 
   if (el.dataset.sort) { librarySort = el.dataset.sort; try { localStorage.setItem(SORT_KEY, librarySort); } catch {} return render(); }
-  if (el.dataset.ovwatch) { view = { ...view, wid: el.dataset.ovwatch }; return render(); }
+  if (el.dataset.graphsrc) {
+    const s = structuredClone(shows.find((x) => x.id === view.id));
+    s.mainWatch = el.dataset.graphsrc; sheet = null; persist(s); return;
+  }
   if (el.dataset.eplist) { const [r, label] = el.dataset.eplist.split(":"); sheet = { type: "eplist", r: +r, label }; return renderSheet(); }
   if (el.dataset.ovep) { const [si, ei] = el.dataset.ovep.split(":").map(Number); sheet = { type: "ephist", season: si, ep: ei }; return renderSheet(); }
   if (el.dataset.open) { view = { name: "overview", id: el.dataset.open }; window.scrollTo(0, 0); return render(); }
@@ -1128,10 +1144,7 @@ document.addEventListener("click", (e) => {
       window.scrollTo(0, 0); render(); break;
     case "rate-eps": view = { name: "show", id: view.id }; window.scrollTo(0, 0); render(); break;
     case "rate-this": { const { season, ep } = sheet; view = { name: "show", id: view.id }; sheet = { type: "rate", season, ep }; window.scrollTo(0, 0); render(); break; }
-    case "set-main": {
-      const s = structuredClone(shows.find((x) => x.id === view.id));
-      s.mainWatch = el.dataset.wid; persist(s); toast(`${overviewWatch(s, s.mainWatch).name} is now the main watch`); break;
-    }
+    case "graph-settings": sheet = { type: "graph-src" }; renderSheet(); break;
     case "watches": view = { name: "watches", id: view.id }; window.scrollTo(0, 0); render(); break;
     case "compare": view = { name: "compare", id: view.id, a: el.dataset.wid || null, b: "current" }; window.scrollTo(0, 0); render(); break;
     case "new-rewatch": {
