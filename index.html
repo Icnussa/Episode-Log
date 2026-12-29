@@ -103,6 +103,7 @@ header.top { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; b
 .typed input::placeholder { font-size: 15px; font-weight: 500; color: var(--muted); }
 .typed input.t-none { background: var(--bg); color: var(--fg); }
 .typed input.t-top { background: var(--r-top); color: var(--r-ink); border-color: var(--r-top); }
+.typed input.t-perfect { background: #8f7bff; color: var(--r-ink); border-color: #8f7bff; }
 .typed input.t-good { background: var(--r-good); color: var(--r-ink); border-color: var(--r-good); }
 .typed input.t-mid { background: var(--r-mid); color: var(--r-ink); border-color: var(--r-mid); }
 .typed input.t-low { background: var(--r-low); color: var(--r-ink); border-color: var(--r-low); }
@@ -113,7 +114,7 @@ textarea { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1.5px s
 .t-mid { background: var(--r-mid); color: var(--r-ink); }
 .t-low { background: var(--r-low); color: var(--r-ink); }
 /* Text on a coloured rating is always black, whatever the element's own text colour (e.g. stat tiles in dark mode) */
-:is(.t-top, .t-good, .t-mid, .t-low) { color: var(--r-ink) !important; }
+:is(.t-perfect, .t-top, .t-good, .t-mid, .t-low) { color: var(--r-ink) !important; }
 .t-none { background: var(--r-none); color: var(--r-none-ink); }
 
 /* Sheets */
@@ -324,6 +325,7 @@ const avgFmt = (n) => (n == null ? "–" : n.toFixed(2).replace(/0$/, "").replac
 
 function tier(r) {
   if (r == null || r <= 0) return "t-none";
+  if (r >= 10) return "t-perfect"; // a perfect 10: the app icon purple
   if (r >= 9) return "t-top";
   if (r >= 7.5) return "t-good";
   if (r >= 5.5) return "t-mid";
@@ -634,7 +636,7 @@ function posterHTML(s) {
   return s.poster ? `<img src="${s.poster}" alt="">` : `<div class="ph">${esc(s.name || "New series")}</div>`;
 }
 const legend = `<div class="legend" aria-label="Color key">
-  <span><i class="t-top"></i>9 – 10</span><span><i class="t-good"></i>7.5 – 8.5</span>
+  <span><i class="t-perfect"></i>10</span><span><i class="t-top"></i>9 – 9.9</span><span><i class="t-good"></i>7.5 – 8.5</span>
   <span><i class="t-mid"></i>5.5 – 7</span><span><i class="t-low"></i>1 – 5</span><span><i class="t-none"></i>Unrated</span></div>`;
 
 function render() {
