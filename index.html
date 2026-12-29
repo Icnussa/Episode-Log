@@ -847,7 +847,7 @@ function histHTML(ratings, id) {
   const lo = Math.min(8, ...rs.map(binOf).filter((b) => b < 10));
   const bins = [];
   for (let b = lo; b < 10; b += 0.5) bins.push(b);
-  bins.push(10);
+  if (rs.some((r) => r >= 10)) bins.push(10); // the 10 column only shows once there's a perfect 10
   const counts = bins.map((b) => rs.filter((r) => binOf(r) === b).length);
   const max = Math.max(1, ...counts);
   const many = bins.length > 10; // narrow columns: label whole numbers only
