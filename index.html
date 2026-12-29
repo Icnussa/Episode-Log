@@ -177,10 +177,10 @@ input[type=number] { width: 84px; }
 .hist .col.zero i { background: var(--line); }
 .hist .col.sel i { outline: 2px solid var(--fg); outline-offset: 1px; }
 .hist .labels { display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hist .labels .perfect { color: #c9971c; font-weight: 800; }
-/* A perfect 10: gold with a soft shine and glow, so it stands apart from the 9.5–9.9 blue */
-.t-perfect { background: linear-gradient(160deg, #fff3b0 0%, #f7c948 35%, #e0a106 70%, #f9d976 100%); color: #000; box-shadow: 0 0 12px rgb(247 201 72 / .55); }
-.hist .col.perfect .n { color: #c9971c; }
+.hist .labels .perfect { color: #8f7bff; font-weight: 800; }
+/* A perfect 10: a solid fill in the app icon's purple, so it stands apart from the 9.5–9.9 blue and the yellow 5.5–7 */
+.t-perfect { background: #8f7bff; color: #000; }
+.hist .col.perfect .n { color: #8f7bff; }
 .hist .cap { font-size: 13px; color: var(--muted); min-height: 1.4em; font-variant-numeric: tabular-nums; }
 .hist .cap b { color: var(--fg); }
 .graph-card { margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
@@ -837,7 +837,7 @@ function renderOverview(s) {
 const avatarInner = () => (profile.pic ? `<img src="${profile.pic}" alt="">` : PERSON);
 
 // Column chart of how often each rating was given. Each column is a half-point range (8–8.4, 8.5–8.9, 9–9.4, 9.5–9.9 …),
-// so 9.8 counts as 9.5–9.9, not as 10. A perfect 10 gets its own gold column. The chart starts at the lowest range you've used.
+// so 9.8 counts as 9.5–9.9, not as 10. A perfect 10 gets its own purple column. The chart starts at the lowest range you've used.
 const binOf = (r) => (r >= 10 ? 10 : Math.floor(r * 2) / 2);
 const binLabel = (b) => (b === 10 ? "10" : `${fmt(b)}–${fmt(b + 0.4)}`);
 function histHTML(ratings, id) {
