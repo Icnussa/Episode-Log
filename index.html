@@ -170,12 +170,17 @@ input[type=number] { width: 84px; }
 .rank .num { font-family: var(--display); font-weight: 800; color: var(--muted); width: 18px; text-align: center; flex: none; }
 .rank .badge { position: static; }
 .hist { display: grid; gap: 6px; }
-.hist .cols { display: grid; grid-template-columns: repeat(19, 1fr); gap: 2px; align-items: end; height: 110px; border-bottom: 1px solid var(--line); }
-.hist .col { border: 0; padding: 0; background: none; height: 100%; display: flex; align-items: flex-end; }
-.hist .col i { display: block; width: 100%; border-radius: 4px 4px 0 0; min-height: 2px; }
+.hist .cols { display: grid; gap: 3px; align-items: end; height: 130px; border-bottom: 1px solid var(--line); }
+.hist .col { border: 0; padding: 0; background: none; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 3px; min-width: 0; }
+.hist .col .n { font-size: 11.5px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; line-height: 1; }
+.hist .col i { display: block; width: 100%; border-radius: 5px 5px 0 0; min-height: 2px; flex: none; }
 .hist .col.zero i { background: var(--line); }
 .hist .col.sel i { outline: 2px solid var(--fg); outline-offset: 1px; }
-.hist .labels { display: grid; grid-template-columns: repeat(19, 1fr); gap: 2px; font-size: 11px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.hist .labels { display: grid; gap: 3px; font-size: 11px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hist .labels .perfect { color: #8f7bff; font-weight: 800; }
+/* A perfect 10: a solid fill in the app icon's purple, so it stands apart from the 9.5–9.9 blue and the yellow 5.5–7 */
+.t-perfect { background: #8f7bff; color: #000; }
+.hist .col.perfect .n { color: #8f7bff; }
 .hist .cap { font-size: 13px; color: var(--muted); min-height: 1.4em; font-variant-numeric: tabular-nums; }
 .hist .cap b { color: var(--fg); }
 .graph-card { margin: 0 0 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px; }
@@ -831,18 +836,26 @@ function renderOverview(s) {
 
 const avatarInner = () => (profile.pic ? `<img src="${profile.pic}" alt="">` : PERSON);
 
-// Column chart of how often each rating (rounded to the nearest half point) was given.
-const BUCKETS = Array.from({ length: 19 }, (_, i) => 1 + i * 0.5);
+// Column chart of how often each rating was given. Each column is a half-point range (8–8.4, 8.5–8.9, 9–9.4, 9.5–9.9 …),
+// so 9.8 counts as 9.5–9.9, not as 10. A perfect 10 gets its own purple column. The chart starts at the lowest range you've used.
+const binOf = (r) => (r >= 10 ? 10 : Math.floor(r * 2) / 2);
+const binLabel = (b) => (b === 10 ? "10" : `${fmt(b)}–${fmt(b + 0.4)}`);
 function histHTML(ratings, id) {
-  const counts = BUCKETS.map(() => 0);
-  ratings.forEach((r) => { if (r != null && r > 0) counts[Math.max(0, Math.min(18, Math.round(r * 2) - 2))]++; });
+  const rs = ratings.filter((r) => r != null && r > 0);
+  const lo = Math.min(8, ...rs.map(binOf).filter((b) => b < 10));
+  const bins = [];
+  for (let b = lo; b < 10; b += 0.5) bins.push(b);
+  bins.push(10);
+  const counts = bins.map((b) => rs.filter((r) => binOf(r) === b).length);
   const max = Math.max(1, ...counts);
-  const total = counts.reduce((a, b) => a + b, 0);
+  const many = bins.length > 10; // narrow columns: label whole numbers only
+  const cols = `grid-template-columns: repeat(${bins.length}, 1fr)`;
   return `<div class="hist" data-hist="${id}">
-    <div class="cols">${counts.map((c, i) => `<button class="col${c ? "" : " zero"}" data-bar="${id}:${i}:${c}" aria-label="Rated ${fmt(BUCKETS[i])}: ${c} episode${c === 1 ? "" : "s"}">
-      <i class="${tier(BUCKETS[i])}" style="height:${c ? Math.max(4, (c / max) * 100) : 2}%"></i></button>`).join("")}</div>
-    <div class="labels">${BUCKETS.map((b) => `<span>${Number.isInteger(b) ? b : ""}</span>`).join("")}</div>
-    <div class="cap" aria-live="polite">${total} rated · tap a column to see how many</div></div>`;
+    <div class="cols" style="${cols}">${counts.map((c, i) => { const b = bins[i];
+      return `<button class="col${c ? "" : " zero"}${b === 10 ? " perfect" : ""}" data-bar="${b}:${c}" aria-label="Rated ${binLabel(b)}: ${c} episode${c === 1 ? "" : "s"}">
+      ${c ? `<span class="n">${c}</span>` : ""}<i class="${b === 10 ? "t-perfect" : tier(b)}" style="height:${c ? Math.max(5, (c / max) * 86) : 2}%"></i></button>`; }).join("")}</div>
+    <div class="labels" style="${cols}">${bins.map((b) => `<span${b === 10 ? ' class="perfect"' : ""}>${b === 10 ? "★10" : many && !Number.isInteger(b) ? "" : fmt(b)}</span>`).join("")}</div>
+    <div class="cap" aria-live="polite">${rs.length} rated · tap a column for its range</div></div>`;
 }
 
 // "Episodes in <year>" counts only ratings logged in the phone's current calendar year, so it starts again from 0 on 1 January.
@@ -1142,10 +1155,10 @@ document.addEventListener("click", (e) => {
   if (el.dataset.fav != null) { sheet = { type: "fav", slot: +el.dataset.fav }; return renderSheet(); }
   if (el.dataset.pickfav) { profile.favourites[sheet.slot] = el.dataset.pickfav; saveProfile(); sheet = null; return render(); }
   if (el.dataset.bar) {
-    const [, i, c] = el.dataset.bar.split(":").map(Number);
+    const [b, c] = el.dataset.bar.split(":").map(Number);
     const box = el.closest(".hist");
-    box.querySelectorAll(".col").forEach((b) => b.classList.toggle("sel", b === el));
-    box.querySelector(".cap").innerHTML = `<b>${fmt(BUCKETS[i])}</b> given to <b>${c}</b> episode${c === 1 ? "" : "s"}`;
+    box.querySelectorAll(".col").forEach((x) => x.classList.toggle("sel", x === el));
+    box.querySelector(".cap").innerHTML = `<b>${b === 10 ? "A perfect 10" : binLabel(b)}</b> given to <b>${c}</b> episode${c === 1 ? "" : "s"}`;
     return;
   }
   switch (act) {
