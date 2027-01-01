@@ -407,6 +407,9 @@ function mainWatchId(s) {
   return pastWatches(s).length ? "latest" : "current";
 }
 const overviewWatch = (s, wid) => (wid === "latest" ? { ...LATEST, seasons: latestSeasons(s) } : watchById(s, wid) || watchById(s, "current"));
+// The watch the rating sheet edits: the one being rated now, or a past watch you chose to edit (sheet.wid).
+// Past watches have the same seasons/logged/notes shape as the show itself, so the sheet works on either.
+const rateTarget = (s) => (sheet?.wid ? pastWatches(s).find((w) => w.id === sheet.wid) : s) || s;
 function startRewatch(name) {
   const s = structuredClone(shows.find((x) => x.id === view.id));
   const w = { id: "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: name || defaultWatchName(s), ended: today(),
@@ -912,7 +915,8 @@ function renderProfile() {
 function updateRateSheet(scrim) {
   const s = shows.find((x) => x.id === view.id);
   if (!s) return;
-  const cur = s.seasons[sheet.season][sheet.ep];
+  const t = rateTarget(s);
+  const cur = t.seasons[sheet.season]?.[sheet.ep];
   scrim.querySelectorAll("[data-val]").forEach((b) => b.classList.toggle("sel", +b.dataset.val === cur));
   const inp = scrim.querySelector("#f-rating");
   inp.className = cur ? tier(cur) : "t-none";
@@ -921,11 +925,11 @@ function updateRateSheet(scrim) {
   const ld = scrim.querySelector("#f-logdate");
   ld.hidden = !cur;
   const di = scrim.querySelector("#f-date");
-  const lg = s.logged?.[key];
+  const lg = t.logged?.[key];
   if (document.activeElement !== di) di.value = isFullDate(lg) ? lg : "";
   scrim.querySelector("#f-date-lbl").textContent = isFullDate(lg) ? "Watched on" : lg ? `Watched in ${lg}. Pick a day if you remember it:` : "No date yet. Add one:";
   const note = scrim.querySelector("#f-note");
-  if (document.activeElement !== note) note.value = s.notes?.[sheet.season + ":" + sheet.ep] || "";
+  if (document.activeElement !== note) note.value = t.notes?.[sheet.season + ":" + sheet.ep] || "";
   // Banner: shown at the top whenever one exists; the add/change controls appear once the episode is rated.
   const b = banners[bKey(s.id, sheet.season, sheet.ep)];
   const box = scrim.querySelector(".sheet");
@@ -953,18 +957,19 @@ function updateRateSheet(scrim) {
 
 function renderSheet() {
   const existing = document.querySelector(".scrim");
-  if (sheet?.type === "rate" && existing?.dataset.key === sheet.season + ":" + sheet.ep) return updateRateSheet(existing);
+  if (sheet?.type === "rate" && existing?.dataset.key === (sheet.wid || "") + "|" + sheet.season + ":" + sheet.ep) return updateRateSheet(existing);
   existing?.remove();
   if (!sheet) return;
   const scrim = document.createElement("div");
   scrim.className = "scrim";
   scrim.dataset.act = "close";
   if (sheet.type === "rate") {
-    scrim.dataset.key = sheet.season + ":" + sheet.ep;
+    scrim.dataset.key = (sheet.wid || "") + "|" + sheet.season + ":" + sheet.ep;
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Rate episode">
       <div class="banner" id="f-banner" hidden><img alt=""></div>
       <div class="row ephead"><h3 class="grow">S${sheet.season + 1} · Episode ${sheet.ep + 1}</h3>
         <button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      ${sheet.wid ? `<p class="hint editing-past">Editing <b>${esc(rateTarget(shows.find((x) => x.id === view.id)).name)}</b></p>` : ""}
       <div class="typed"><input type="text" id="f-rating" autocomplete="off" enterkeyhint="done" placeholder="Type 1–10, then Enter" aria-label="Rating out of 10">
         <button class="btn primary" data-act="apply-rating">Set</button></div>
       <p class="hint">Delete the number and press Enter to clear a rating.</p>
@@ -1001,11 +1006,13 @@ function renderSheet() {
     const now = s.seasons[sheet.season]?.[sheet.ep], d = diffOf(r, now);
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Past rating">
       <div class="row"><h3 class="grow">S${sheet.season + 1} · Episode ${sheet.ep + 1}</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      ${banners[bKey(s.id, sheet.season, sheet.ep)] ? `<div class="banner${banners[bKey(s.id, sheet.season, sheet.ep)].dark !== false ? " dark" : ""}" style="margin-top:-6px;border-radius:12px;margin-inline:0"><img src="${banners[bKey(s.id, sheet.season, sheet.ep)].img}" alt=""></div>` : ""}
       <p class="hint">${esc(w.name)}</p>
       <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
       ${r && lg ? `<p class="hint">${isFullDate(lg) ? "Watched on " + dateFmt(lg) : "Watched in " + esc(lg)}</p>` : ""}
       ${now ? `<p class="hint">Current watch: <b>${fmt(now)}</b>${d != null ? ` (<span class="dv ${diffCls(d)}">${diffFmt(d)}</span>)` : ""}</p>` : ""}
-      ${note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(note)}</p></div>` : ""}</div>`;
+      ${note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(note)}</p></div>` : ""}
+      <button class="btn" data-act="edit-past-ep">✎ Edit in ${esc(w.name)}</button></div>`;
   } else if (sheet.type === "graph-src") {
     const s = shows.find((x) => x.id === view.id), cur = mainWatchId(s), past = pastWatches(s);
     const opts = [...(past.length ? [{ x: LATEST, st: seriesStats(s), sub: "Each episode's most recent rating from any watch" }] : []),
@@ -1184,6 +1191,7 @@ document.addEventListener("click", (e) => {
       sheet = null; view = { name: "show", id: view.id };
       startRewatch(name); window.scrollTo(0, 0); toast(`Saved as "${name || "past watch"}". Ready for your rewatch.`); break;
     }
+    case "edit-past-ep": sheet = { type: "rate", season: sheet.season, ep: sheet.ep, wid: view.wid }; renderSheet(); break;
     case "edit-watch": sheet = { type: "watch-edit" }; renderSheet(); setTimeout(() => $("#f-watch-name")?.focus(), 50); break;
     case "watch-save": {
       const name = ($("#f-watch-name")?.value || "").trim();
@@ -1216,7 +1224,7 @@ document.addEventListener("click", (e) => {
     case "pick-banner": pendingBannerKey = bKey(view.id, sheet.season, sheet.ep); $("#banner-file").click(); break;
     case "clear-banner": dropBanners([bKey(view.id, sheet.season, sheet.ep)]).then(renderSheet); break;
     case "clear-poster": sheet.draft.poster = null; renderSheet(); break;
-    case "prev-ep": case "next-ep": flushNote(); advance(shows.find((x) => x.id === view.id), act === "next-ep" ? 1 : -1, true); renderSheet(); break;
+    case "prev-ep": case "next-ep": flushNote(); advance(rateTarget(shows.find((x) => x.id === view.id)), act === "next-ep" ? 1 : -1, true); renderSheet(); break;
     case "save": {
       const d = sheet.draft;
       d.name = d.name.trim();
@@ -1244,18 +1252,21 @@ function advance(s, dir, keepOpenAtEnds) {
   if (ep >= s.seasons[season].length) { season++; ep = 0; }
   if (ep < 0) { season--; ep = season >= 0 ? s.seasons[season].length - 1 : 0; }
   if (season < 0 || season >= s.seasons.length) { if (!keepOpenAtEnds) sheet = null; return; }
-  sheet = { type: "rate", season, ep };
+  sheet = { type: "rate", season, ep, ...(sheet.wid ? { wid: sheet.wid } : {}) };
 }
 
 function setRating(v) {
   const s = structuredClone(shows.find((x) => x.id === view.id));
+  const t = rateTarget(s);
   const key = sheet.season + ":" + sheet.ep;
-  const was = s.seasons[sheet.season][sheet.ep];
-  s.seasons[sheet.season][sheet.ep] = v > 0 ? v : null;
-  s.logged = { ...(s.logged || {}) };
-  if (!(v > 0)) delete s.logged[key];
-  else if (!(was > 0)) s.logged[key] = today(); // first time logged: remember today; re-rating keeps the original date
-  s.updated = Date.now();
+  const was = t.seasons[sheet.season][sheet.ep];
+  t.seasons[sheet.season][sheet.ep] = v > 0 ? v : null;
+  t.logged = { ...(t.logged || {}) };
+  if (!(v > 0)) delete t.logged[key];
+  // First time logged: remember today; re-rating keeps the original date. An episode newly rated in a past
+  // watch gets that watch's year instead, so it doesn't count towards this year's stats (pick a day if you know it).
+  else if (!(was > 0)) { if (t === s) t.logged[key] = today(); else if (t.ended) t.logged[key] = t.ended.slice(0, 4); }
+  if (t === s) s.updated = Date.now();
   persist(s);
 }
 
@@ -1278,10 +1289,10 @@ function flushNote() {
   const s = shows.find((x) => x.id === view.id);
   const key = sheet.season + ":" + sheet.ep;
   const text = ta.value.trim();
-  if ((s.notes?.[key] || "") === text) return;
-  const next = structuredClone(s);
-  next.notes = { ...(next.notes || {}) };
-  if (text) next.notes[key] = text; else delete next.notes[key];
+  if ((rateTarget(s).notes?.[key] || "") === text) return;
+  const next = structuredClone(s), t = rateTarget(next);
+  t.notes = { ...(t.notes || {}) };
+  if (text) t.notes[key] = text; else delete t.notes[key];
   persist(next);
 }
 document.addEventListener("input", (e) => {
@@ -1303,12 +1314,12 @@ document.addEventListener("input", (e) => {
 
 document.addEventListener("change", (e) => {
   if (e.target.id !== "f-date" || sheet?.type !== "rate") return;
-  const s = structuredClone(shows.find((x) => x.id === view.id));
+  const s = structuredClone(shows.find((x) => x.id === view.id)), t = rateTarget(s);
   const key = sheet.season + ":" + sheet.ep;
-  s.logged = { ...(s.logged || {}) };
-  const prev = s.logged[key];
-  if (isFullDate(e.target.value)) s.logged[key] = e.target.value;
-  else if (prev) s.logged[key] = prev.slice(0, 4); // clearing the day keeps the year
+  t.logged = { ...(t.logged || {}) };
+  const prev = t.logged[key];
+  if (isFullDate(e.target.value)) t.logged[key] = e.target.value;
+  else if (prev) t.logged[key] = prev.slice(0, 4); // clearing the day keeps the year
   persist(s);
 });
 
