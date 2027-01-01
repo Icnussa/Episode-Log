@@ -216,6 +216,15 @@ input[type=number] { width: 84px; }
 .sheet.has-banner .ephead h3 { text-shadow: 0 1px 12px var(--surface); }
 .sheet.has-banner .ephead .iconbtn { background: color-mix(in srgb, var(--surface) 75%, transparent); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 .banner-tools { display: grid; gap: 10px; }
+.eptitle { display: grid; gap: 2px; min-width: 0; }
+.eptitle small { font-size: 13px; font-weight: 700; color: var(--muted); letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+.eptitle h3 { overflow-wrap: anywhere; line-height: 1.2; }
+/* Episode editing: Previous / Next stay pinned to the bottom of the screen while the page scrolls */
+.sheet:has(> .nav) { padding-bottom: 0; }
+.sheet > .nav { position: sticky; bottom: 0; z-index: 2; background: var(--surface); flex-wrap: nowrap;
+  margin-inline: calc(-1 * max(16px, env(safe-area-inset-left, 0px))) calc(-1 * max(16px, env(safe-area-inset-right, 0px)));
+  padding: 10px max(16px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--line); }
 .banner-add { width: 100%; border: 1.5px dashed var(--line); background: transparent; border-radius: 14px; padding: 18px 12px; display: grid; justify-items: center; gap: 4px; color: var(--muted); font-weight: 700; }
 .banner-add svg { width: 26px; height: 26px; }
 .banner-add:active { transform: scale(.98); }
@@ -905,7 +914,7 @@ function renderProfile() {
       ${undated ? `<p class="hint" style="margin-top:8px">${undated} episode${undated === 1 ? " was" : "s were"} rated before dates were tracked, so ${undated === 1 ? "it isn't" : "they aren't"} counted in ${year}. You can add a date from the episode's rating screen.</p>` : ""}</section>
     <section class="sec"><h3>Ratings</h3>${histHTML(eps.map((e) => e.r), "all")}</section>
     <section class="sec"><h3>Top rated episodes</h3>${top.length ? `<ol class="rank">${top.map((e, i) => `<li><span class="num">${i + 1}</span><div class="poster">${posterHTML(e.show)}</div>
-      <div class="txt"><b>${esc(e.show.name)}</b><span>S${e.si + 1} · E${e.ei + 1}${e.date ? " · " + dateFmt(e.date) : ""}</span></div>
+      <div class="txt"><b>${esc(e.show.name)}</b><span>${epLabel(e.show, e.si, e.ei)}${e.date ? " · " + dateFmt(e.date) : ""}</span></div>
       <span class="badge ${tier(e.r)}">${fmt(e.r)}</span></li>`).join("")}</ol>` : `<p class="hint">Rate some episodes and your best ones show up here.</p>`}</section>
     <section class="sec"><h3>Most watched shows</h3>${most.length ? `<ol class="rank">${most.map((x, i) => `<li data-open="${x.s.id}"><span class="num">${i + 1}</span><div class="poster">${posterHTML(x.s)}</div>
       <div class="txt"><b>${esc(x.s.name)}</b><span>${x.n} episode${x.n === 1 ? "" : "s"} watched</span></div>
@@ -930,6 +939,10 @@ function updateRateSheet(scrim) {
   scrim.querySelector("#f-date-lbl").textContent = isFullDate(lg) ? "Watched on" : lg ? `Watched in ${lg}. Pick a day if you remember it:` : "No date yet. Add one:";
   const note = scrim.querySelector("#f-note");
   if (document.activeElement !== note) note.value = t.notes?.[sheet.season + ":" + sheet.ep] || "";
+  // Title and description belong to the episode itself, so every watch shares them.
+  const ti = scrim.querySelector("#f-title"), de = scrim.querySelector("#f-desc");
+  if (document.activeElement !== ti) ti.value = s.titles?.[key] || "";
+  if (document.activeElement !== de) de.value = s.descs?.[key] || "";
   // Banner: shown at the top whenever one exists; the add/change controls appear once the episode is rated.
   const b = banners[bKey(s.id, sheet.season, sheet.ep)];
   const box = scrim.querySelector(".sheet");
@@ -955,6 +968,17 @@ function updateRateSheet(scrim) {
   }
 }
 
+// Episode heading when viewing: a named episode shows its title with "S1 · E3" just above it; unnamed stays "S1 · Episode 3".
+function epHeadHTML(s, si, ei) {
+  const t = s.titles?.[si + ":" + ei];
+  return t ? `<div class="grow eptitle"><small>S${si + 1} · E${ei + 1}</small><h3>${esc(t)}</h3></div>` : `<h3 class="grow">S${si + 1} · Episode ${ei + 1}</h3>`;
+}
+function epDescHTML(s, si, ei) {
+  const d = s.descs?.[si + ":" + ei];
+  return d ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Description</span><p class="ro-note">${esc(d)}</p></div>` : "";
+}
+const epLabel = (s, si, ei) => `S${si + 1} · E${ei + 1}${s.titles?.[si + ":" + ei] ? " · " + esc(s.titles[si + ":" + ei]) : ""}`;
+
 function renderSheet() {
   const existing = document.querySelector(".scrim");
   if (sheet?.type === "rate" && existing?.dataset.key === (sheet.wid || "") + "|" + sheet.season + ":" + sheet.ep) return updateRateSheet(existing);
@@ -969,6 +993,7 @@ function renderSheet() {
       <div class="banner" id="f-banner" hidden><img alt=""></div>
       <div class="row ephead"><h3 class="grow">S${sheet.season + 1} · Episode ${sheet.ep + 1}</h3>
         <button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <label class="field">Episode title<input type="text" id="f-title" maxlength="120" autocomplete="off" enterkeyhint="done" placeholder="Optional"></label>
       ${sheet.wid ? `<p class="hint editing-past">Editing <b>${esc(rateTarget(shows.find((x) => x.id === view.id)).name)}</b></p>` : ""}
       <div class="typed"><input type="text" id="f-rating" autocomplete="off" enterkeyhint="done" placeholder="Type 1–10, then Enter" aria-label="Rating out of 10">
         <button class="btn primary" data-act="apply-rating">Set</button></div>
@@ -976,6 +1001,7 @@ function renderSheet() {
       <label class="logdate" id="f-logdate"><span id="f-date-lbl">Watched on</span><input type="date" id="f-date" max="${today()}"></label>
       <label class="field">Notes<textarea id="f-note" rows="3" maxlength="2000" placeholder="What stood out in this episode?"></textarea></label>
       <div class="banner-tools" id="f-banner-tools" hidden></div>
+      <label class="field">Description<textarea id="f-desc" rows="4" maxlength="4000" placeholder="What happens in this episode? (Optional, separate from your notes)"></textarea></label>
       <div class="row nav"><button class="btn ghost" data-act="prev-ep">‹ Previous</button><span class="grow"></span>
         <button class="btn ghost" data-act="next-ep">Next ›</button></div></div>`;
     document.body.appendChild(scrim);
@@ -1005,13 +1031,14 @@ function renderSheet() {
     const k = sheet.season + ":" + sheet.ep, r = w.seasons[sheet.season]?.[sheet.ep], lg = w.logged?.[k], note = w.notes?.[k];
     const now = s.seasons[sheet.season]?.[sheet.ep], d = diffOf(r, now);
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Past rating">
-      <div class="row"><h3 class="grow">S${sheet.season + 1} · Episode ${sheet.ep + 1}</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <div class="row">${epHeadHTML(s, sheet.season, sheet.ep)}<button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
       ${banners[bKey(s.id, sheet.season, sheet.ep)] ? `<div class="banner${banners[bKey(s.id, sheet.season, sheet.ep)].dark !== false ? " dark" : ""}" style="margin-top:-6px;border-radius:12px;margin-inline:0"><img src="${banners[bKey(s.id, sheet.season, sheet.ep)].img}" alt=""></div>` : ""}
       <p class="hint">${esc(w.name)}</p>
       <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
       ${r && lg ? `<p class="hint">${isFullDate(lg) ? "Watched on " + dateFmt(lg) : "Watched in " + esc(lg)}</p>` : ""}
       ${now ? `<p class="hint">Current watch: <b>${fmt(now)}</b>${d != null ? ` (<span class="dv ${diffCls(d)}">${diffFmt(d)}</span>)` : ""}</p>` : ""}
       ${note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(note)}</p></div>` : ""}
+      ${epDescHTML(s, sheet.season, sheet.ep)}
       <button class="btn" data-act="edit-past-ep">✎ Edit in ${esc(w.name)}</button></div>`;
   } else if (sheet.type === "graph-src") {
     const s = shows.find((x) => x.id === view.id), cur = mainWatchId(s), past = pastWatches(s);
@@ -1032,7 +1059,7 @@ function renderSheet() {
       <div class="row"><h3 class="grow">${esc(sheet.label)}: ${list.length} episodes</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
       <div class="ro-rating ${tier(sheet.r)}">${fmt(sheet.r)}</div>
       ${pastWatches(s).length ? `<p class="hint">${esc(w.name)}</p>` : ""}
-      <div class="watch-list">${list.map((e) => `<button data-ovep="${e.si}:${e.ei}"><div class="txt"><b>Season ${e.si + 1} · Episode ${e.ei + 1}</b>${s.notes?.[e.si + ":" + e.ei] && w.id === "current" ? `<span>Has notes</span>` : ""}</div>
+      <div class="watch-list">${list.map((e) => `<button data-ovep="${e.si}:${e.ei}"><div class="txt"><b>Season ${e.si + 1} · Episode ${e.ei + 1}</b>${s.titles?.[e.si + ":" + e.ei] ? `<span>${esc(s.titles[e.si + ":" + e.ei])}</span>` : ""}${s.notes?.[e.si + ":" + e.ei] && w.id === "current" ? `<span>Has notes</span>` : ""}</div>
         <span class="badge ${tier(sheet.r)}">${fmt(sheet.r)}</span><span class="chev" aria-hidden="true">›</span></button>`).join("")}</div></div>`;
   } else if (sheet.type === "ephist") {
     const s = shows.find((x) => x.id === view.id), k = sheet.season + ":" + sheet.ep;
@@ -1041,7 +1068,7 @@ function renderSheet() {
     const shown = overviewWatch(s, view.wid || mainWatchId(s)), r = shown.seasons[sheet.season]?.[sheet.ep];
     const multi = hist.length > 1;
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Episode ratings">
-      <div class="row"><h3 class="grow">S${sheet.season + 1} · Episode ${sheet.ep + 1}</h3><button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <div class="row">${epHeadHTML(s, sheet.season, sheet.ep)}<button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
       ${banners[bKey(s.id, sheet.season, sheet.ep)] ? `<div class="banner${banners[bKey(s.id, sheet.season, sheet.ep)].dark !== false ? " dark" : ""}" style="margin-top:-6px;border-radius:12px;margin-inline:0"><img src="${banners[bKey(s.id, sheet.season, sheet.ep)].img}" alt=""></div>` : ""}
       ${multi ? `<p class="hint">${esc(shown.name)}</p>` : ""}
       <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
@@ -1049,6 +1076,7 @@ function renderSheet() {
         <span class="badge ${tier(h.r)}">${h.r ? fmt(h.r) : "–"}</span></div>`).join("")}</div>
         <p class="hint">Counts as <b>${latest ? fmt(latest) : "–"}</b> in the series rating (the most recent rating).</p>` : ""}
       ${hist.filter((h) => h.note).map((h) => `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes${multi ? " · " + wName(h.w) : ""}</span><p class="ro-note">${esc(h.note)}</p></div>`).join("")}
+      ${epDescHTML(s, sheet.season, sheet.ep)}
       <button class="btn primary" data-act="rate-this">${s.seasons[sheet.season]?.[sheet.ep] ? "Change rating" : "Rate"}${multi ? " in " + esc(watchById(s, "current").name) : ""}</button></div>`;
   } else if (sheet.type === "profile" && sheet.draft.crop) {
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Position your photo">
@@ -1289,14 +1317,20 @@ function flushNote() {
   const s = shows.find((x) => x.id === view.id);
   const key = sheet.season + ":" + sheet.ep;
   const text = ta.value.trim();
-  if ((rateTarget(s).notes?.[key] || "") === text) return;
+  const title = ($("#f-title")?.value || "").trim(), desc = ($("#f-desc")?.value || "").trim();
+  const same = (rateTarget(s).notes?.[key] || "") === text && (s.titles?.[key] || "") === title && (s.descs?.[key] || "") === desc;
+  if (same) return;
   const next = structuredClone(s), t = rateTarget(next);
   t.notes = { ...(t.notes || {}) };
   if (text) t.notes[key] = text; else delete t.notes[key];
+  next.titles = { ...(next.titles || {}) };
+  if (title) next.titles[key] = title; else delete next.titles[key];
+  next.descs = { ...(next.descs || {}) };
+  if (desc) next.descs[key] = desc; else delete next.descs[key];
   persist(next);
 }
 document.addEventListener("input", (e) => {
-  if (e.target.id === "f-note") { clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 800); }
+  if (["f-note", "f-title", "f-desc"].includes(e.target.id)) { clearTimeout(noteTimer); noteTimer = setTimeout(flushNote, 800); }
 });
 
 // Predictions save as you type, without re-rendering the page so the keyboard stays open.
@@ -1337,6 +1371,7 @@ document.addEventListener("change", (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "f-rating") { e.preventDefault(); applyTyped(); return; }
+  if (e.key === "Enter" && e.target.id === "f-title") { e.preventDefault(); e.target.blur(); flushNote(); return; }
   if (e.key === "Escape" && sheet) { flushNote(); sheet = null; renderSheet(); }
 });
 
