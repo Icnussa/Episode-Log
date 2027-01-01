@@ -245,6 +245,7 @@ input[type=number] { width: 84px; }
 .watch-list .txt b { font-size: 16px; overflow-wrap: anywhere; }
 .watch-list .txt span { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .watch-list .badge { position: static; }
+.watched-when { margin: 8px 0 0; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .watch-list .chev { color: var(--muted); font-size: 22px; }
 .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
 select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--bg); color: var(--fg); font: inherit; font-size: 16px; }
@@ -740,13 +741,29 @@ function renderShow(s) {
       <textarea id="f-predictions" rows="5" maxlength="20000" placeholder="Who survives? Who's the traitor? How does it end? Write your theories here and see if you were right.">${esc(s.predictions || "")}</textarea></section>`;
 }
 
+// When a past watch was actually watched, from its episode dates (not the day it was saved).
+// Start = date logged for S1E1, finish = latest full date logged in that watch.
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const ordinal = (n) => n + ([11, 12, 13].includes(n % 100) ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const longDate = (iso, short) => { const [y, m, d] = iso.split("-").map(Number); const mo = MONTHS[m - 1]; return `${ordinal(d)} ${short && mo.length > 4 ? mo.slice(0, 3) + "." : mo} ${y}`; };
+function watchedWhen(w) {
+  const dates = Object.values(w.logged || {}).filter(Boolean);
+  const full = dates.filter(isFullDate).sort();
+  const start = w.logged?.["0:0"], end = full[full.length - 1];
+  if (end && isFullDate(start) && start < end) return `${longDate(start, true)} – ${longDate(end, true)}`;
+  if (end) return `Completed ${longDate(end)}`;
+  const years = [...new Set(dates.map((d) => String(d).slice(0, 4)))].sort();
+  if (years.length) return `Watched ${years.length > 1 ? years[0] + " – " + years[years.length - 1] : "in " + years[0]}`;
+  return w.ended ? `Saved ${dateFmt(w.ended)}` : "";
+}
+
 function renderWatches(s) {
   const list = [...pastWatches(s)].reverse();
   return `<header class="top"><button class="iconbtn" data-act="back" aria-label="Back to ${esc(s.name)}">‹</button>
     <div class="title">Past watches</div>${list.length ? `<button class="btn primary" data-act="compare">Compare</button>` : ""}</header>
     <div class="hero" style="align-items:center"><div class="poster" style="width:72px;--ph:12px">${posterHTML(s)}</div><div class="meta"><h2 style="font-size:24px">${esc(s.name)}</h2></div></div>
     ${list.length ? `<div class="watch-list">${list.map((w) => { const st = statsOf(w.seasons.flat());
-      return `<button data-watch="${w.id}"><div class="txt"><b>${esc(w.name)}</b><span>${st.rated}/${st.total} rated${w.ended ? " · saved " + dateFmt(w.ended) : ""}</span></div>
+      return `<button data-watch="${w.id}"><div class="txt"><b>${esc(w.name)}</b><span>${st.rated}/${st.total} rated</span>${watchedWhen(w) ? `<span>${esc(watchedWhen(w))}</span>` : ""}</div>
         <span class="badge ${tier(st.avg)}">${avgFmt(st.avg)}</span><span class="chev" aria-hidden="true">›</span></button>`; }).join("")}</div>`
       : `<div class="empty"><h2>No past watches yet</h2><p>When you start a rewatch, your current ratings are saved here and every episode goes back to blank.</p>
         <button class="btn primary" data-act="new-rewatch">↻ New rewatch</button></div>`}`;
@@ -759,7 +776,8 @@ function renderPastWatch(s, w) {
     <div class="hero"><div class="poster">${posterHTML(s)}</div>
       <div class="meta"><span class="watch-tag">${esc(w.name)}</span><h2>${esc(s.name)}</h2>
         <div class="stats"><div class="stat"><b>${avgFmt(st.avg)}</b>Average</div><div class="stat"><b>${st.rated}/${st.total}</b>Rated</div>
-          ${w.ended ? `<div class="stat"><b>${dateFmt(w.ended)}</b>Saved</div>` : ""}</div>
+</div>
+        ${watchedWhen(w) ? `<p class="watched-when">${esc(watchedWhen(w))}</p>` : ""}
         <div class="actions"><button class="btn small primary" data-act="compare" data-wid="${w.id}">Compare with current</button></div></div></div>
     ${legend}
     ${st.rated ? `<section class="graph-card"><h3>Ratings</h3>${histHTML(w.seasons.flat(), "watch")}</section>` : ""}
