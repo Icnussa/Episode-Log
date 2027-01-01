@@ -258,6 +258,14 @@ select { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1.5px sol
 .diffs .ep.same strong, .dv.same { color: var(--muted); }
 .diffs .ep.na { opacity: .45; }
 .ro-rating { font-size: 34px; font-weight: 800; text-align: center; border-radius: 12px; padding: 10px; font-variant-numeric: tabular-nums; }
+.spoil { position: relative; border-radius: 10px; overflow: hidden; }
+.spoil:not(.shown) .ro-note { filter: blur(7px); user-select: none; min-height: 64px; }
+.spoil.shown .spoil-cover { display: none; }
+.spoil-cover { position: absolute; inset: 0; width: 100%; border: 1px dashed var(--line); border-radius: 10px; background: var(--surface); color: var(--text); display: grid; place-content: center; gap: 2px; text-align: center; }
+.spoil-cover b { font-size: 15px; }
+.spoil-cover span { font-size: 12.5px; color: var(--muted); }
+.hrow.tap { width: 100%; text-align: left; color: inherit; font: inherit; }
+.hrow .chev { color: var(--muted); font-size: 22px; }
 .ro-note { white-space: pre-wrap; background: var(--bg); border-radius: 10px; padding: 11px 12px; margin: 0; }
 /* Series overview */
 .series-score { display: flex; align-items: center; gap: 10px; }
@@ -993,7 +1001,7 @@ function epHeadHTML(s, si, ei) {
 }
 function epDescHTML(s, si, ei) {
   const d = s.descs?.[si + ":" + ei];
-  return d ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Description</span><p class="ro-note">${esc(d)}</p></div>` : "";
+  return d ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Description</span><div class="spoil"><p class="ro-note">${esc(d)}</p><button class="spoil-cover" data-act="spoiler" aria-label="Spoiler warning. Tap to show the description"><b>⚠ Spoiler warning</b><span>Tap to show</span></button></div></div>` : "";
 }
 const epLabel = (s, si, ei) => `S${si + 1} · E${ei + 1}${s.titles?.[si + ":" + ei] ? " · " + esc(s.titles[si + ":" + ei]) : ""}`;
 
@@ -1085,15 +1093,26 @@ function renderSheet() {
     const latest = latestSeasons(s)[sheet.season]?.[sheet.ep];
     const shown = overviewWatch(s, view.wid || mainWatchId(s)), r = shown.seasons[sheet.season]?.[sheet.ep];
     const multi = hist.length > 1;
-    scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Episode ratings">
+    const rated = hist.filter((h) => h.r).reverse(); // only watches that rated this episode, newest first
+    const sel = sheet.wsel && hist.find((h) => h.w.id === sheet.wsel);
+    if (sel) {
+      // one watch's rating, date and notes for this episode
+      scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="${esc(sel.w.name)} rating">
+      <div class="row"><button class="iconbtn" data-act="ephist-back" aria-label="Back">‹</button>${epHeadHTML(s, sheet.season, sheet.ep)}<button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
+      <p class="hint">${wName(sel.w)}</p>
+      <div class="ro-rating ${tier(sel.r)}">${sel.r ? fmt(sel.r) : "Unrated"}</div>
+      ${sel.r && sel.lg ? `<p class="hint">${isFullDate(sel.lg) ? "Watched on " + dateFmt(sel.lg) : "Watched in " + esc(sel.lg)}</p>` : ""}
+      ${sel.note ? `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes</span><p class="ro-note">${esc(sel.note)}</p></div>` : `<p class="hint">No notes for this watch.</p>`}
+      <button class="btn" data-act="ephist-back">‹ All watches</button></div>`;
+    } else scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Episode ratings">
       <div class="row">${epHeadHTML(s, sheet.season, sheet.ep)}<button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
       ${banners[bKey(s.id, sheet.season, sheet.ep)] ? `<div class="banner${banners[bKey(s.id, sheet.season, sheet.ep)].dark !== false ? " dark" : ""}" style="margin-top:-6px;border-radius:12px;margin-inline:0"><img src="${banners[bKey(s.id, sheet.season, sheet.ep)].img}" alt=""></div>` : ""}
       ${multi ? `<p class="hint">${esc(shown.name)}</p>` : ""}
       <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
-      ${multi ? `<div class="watch-list">${hist.slice().reverse().map((h) => `<div class="hrow"><div class="txt"><b>${wName(h.w)}</b><span>${h.r && h.lg ? (isFullDate(h.lg) ? dateFmt(h.lg) : esc(h.lg)) : h.r ? "" : "Not rated"}</span></div>
-        <span class="badge ${tier(h.r)}">${h.r ? fmt(h.r) : "–"}</span></div>`).join("")}</div>
+      ${multi && rated.length ? `<div class="watch-list">${rated.map((h) => `<button class="hrow tap" data-ephw="${h.w.id}"><div class="txt"><b>${wName(h.w)}</b><span>${h.r && h.lg ? (isFullDate(h.lg) ? dateFmt(h.lg) : esc(h.lg)) : h.r ? "" : "Not rated"}</span></div>
+        <span class="badge ${tier(h.r)}">${h.r ? fmt(h.r) : "–"}</span><span class="chev" aria-hidden="true">›</span></button>`).join("")}</div>
         <p class="hint">Counts as <b>${latest ? fmt(latest) : "–"}</b> in the series rating (the most recent rating).</p>` : ""}
-      ${hist.filter((h) => h.note).map((h) => `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes${multi ? " · " + wName(h.w) : ""}</span><p class="ro-note">${esc(h.note)}</p></div>`).join("")}
+      ${rated.length > 1 ? "" : hist.filter((h) => h.note).map((h) => `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes${multi ? " · " + wName(h.w) : ""}</span><p class="ro-note">${esc(h.note)}</p></div>`).join("")}
       ${epDescHTML(s, sheet.season, sheet.ep)}
       <button class="btn primary" data-act="rate-this">${s.seasons[sheet.season]?.[sheet.ep] ? "Change rating" : "Rate"}${multi ? " in " + esc(watchById(s, "current").name) : ""}</button></div>`;
   } else if (sheet.type === "profile" && sheet.draft.crop) {
@@ -1189,7 +1208,7 @@ document.addEventListener("change", (e) => {
 });
 
 document.addEventListener("click", (e) => {
-  const el = e.target.closest("[data-act],[data-statyear],[data-graphsrc],[data-eplist],[data-sort],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep]");
+  const el = e.target.closest("[data-act],[data-statyear],[data-graphsrc],[data-eplist],[data-sort],[data-ovep],[data-open],[data-rate],[data-val],[data-fav],[data-pickfav],[data-bar],[data-watch],[data-pastep],[data-ephw]");
   if (!el) return;
   if (el.classList.contains("scrim") && e.target !== el) return;
   const act = el.dataset.act;
@@ -1201,6 +1220,9 @@ document.addEventListener("click", (e) => {
     s.mainWatch = el.dataset.graphsrc; sheet = null; persist(s); return;
   }
   if (el.dataset.eplist) { const [r, label] = el.dataset.eplist.split(":"); sheet = { type: "eplist", r: +r, label }; return renderSheet(); }
+  if (el.dataset.ephw) { sheet.wsel = el.dataset.ephw; return renderSheet(); }
+  if (act === "spoiler") { el.closest(".spoil")?.classList.add("shown"); return; }
+  if (act === "ephist-back") { delete sheet.wsel; return renderSheet(); }
   if (el.dataset.ovep) { const [si, ei] = el.dataset.ovep.split(":").map(Number); sheet = { type: "ephist", season: si, ep: ei }; return renderSheet(); }
   if (el.dataset.open) { view = { name: "overview", id: el.dataset.open }; window.scrollTo(0, 0); return render(); }
   if (el.dataset.rate) { const [si, ei] = el.dataset.rate.split(":").map(Number); sheet = { type: "rate", season: si, ep: ei }; return renderSheet(); }
