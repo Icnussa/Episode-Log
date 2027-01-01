@@ -1085,12 +1085,13 @@ function renderSheet() {
     const latest = latestSeasons(s)[sheet.season]?.[sheet.ep];
     const shown = overviewWatch(s, view.wid || mainWatchId(s)), r = shown.seasons[sheet.season]?.[sheet.ep];
     const multi = hist.length > 1;
+    const rated = hist.filter((h) => h.r).reverse(); // only watches that rated this episode, newest first
     scrim.innerHTML = `<div class="sheet" role="dialog" aria-label="Episode ratings">
       <div class="row">${epHeadHTML(s, sheet.season, sheet.ep)}<button class="iconbtn" data-act="close" aria-label="Close">✕</button></div>
       ${banners[bKey(s.id, sheet.season, sheet.ep)] ? `<div class="banner${banners[bKey(s.id, sheet.season, sheet.ep)].dark !== false ? " dark" : ""}" style="margin-top:-6px;border-radius:12px;margin-inline:0"><img src="${banners[bKey(s.id, sheet.season, sheet.ep)].img}" alt=""></div>` : ""}
       ${multi ? `<p class="hint">${esc(shown.name)}</p>` : ""}
       <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
-      ${multi ? `<div class="watch-list">${hist.slice().reverse().map((h) => `<div class="hrow"><div class="txt"><b>${wName(h.w)}</b><span>${h.r && h.lg ? (isFullDate(h.lg) ? dateFmt(h.lg) : esc(h.lg)) : h.r ? "" : "Not rated"}</span></div>
+      ${multi && rated.length ? `<div class="watch-list">${rated.map((h) => `<div class="hrow"><div class="txt"><b>${wName(h.w)}</b><span>${h.r && h.lg ? (isFullDate(h.lg) ? dateFmt(h.lg) : esc(h.lg)) : h.r ? "" : "Not rated"}</span></div>
         <span class="badge ${tier(h.r)}">${h.r ? fmt(h.r) : "–"}</span></div>`).join("")}</div>
         <p class="hint">Counts as <b>${latest ? fmt(latest) : "–"}</b> in the series rating (the most recent rating).</p>` : ""}
       ${hist.filter((h) => h.note).map((h) => `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes${multi ? " · " + wName(h.w) : ""}</span><p class="ro-note">${esc(h.note)}</p></div>`).join("")}
