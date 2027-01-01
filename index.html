@@ -1109,10 +1109,9 @@ function renderSheet() {
       ${banners[bKey(s.id, sheet.season, sheet.ep)] ? `<div class="banner${banners[bKey(s.id, sheet.season, sheet.ep)].dark !== false ? " dark" : ""}" style="margin-top:-6px;border-radius:12px;margin-inline:0"><img src="${banners[bKey(s.id, sheet.season, sheet.ep)].img}" alt=""></div>` : ""}
       ${multi ? `<p class="hint">${esc(shown.name)}</p>` : ""}
       <div class="ro-rating ${tier(r)}">${r ? fmt(r) : "Unrated"}</div>
-      ${multi && rated.length ? `<div class="watch-list">${rated.map((h) => `<button class="hrow tap" data-ephw="${h.w.id}"><div class="txt"><b>${wName(h.w)}</b><span>${h.r && h.lg ? (isFullDate(h.lg) ? dateFmt(h.lg) : esc(h.lg)) : h.r ? "" : "Not rated"}</span></div>
+      ${rated.length ? `<div class="watch-list">${rated.map((h) => `<button class="hrow tap" data-ephw="${h.w.id}"><div class="txt"><b>${wName(h.w)}</b><span>${h.r && h.lg ? (isFullDate(h.lg) ? dateFmt(h.lg) : esc(h.lg)) : h.r ? "" : "Not rated"}</span></div>
         <span class="badge ${tier(h.r)}">${h.r ? fmt(h.r) : "–"}</span><span class="chev" aria-hidden="true">›</span></button>`).join("")}</div>
-        <p class="hint">Counts as <b>${latest ? fmt(latest) : "–"}</b> in the series rating (the most recent rating).</p>` : ""}
-      ${rated.length > 1 ? "" : hist.filter((h) => h.note).map((h) => `<div class="field" style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px;color:var(--muted)">Notes${multi ? " · " + wName(h.w) : ""}</span><p class="ro-note">${esc(h.note)}</p></div>`).join("")}
+        ${multi ? `<p class="hint">Counts as <b>${latest ? fmt(latest) : "–"}</b> in the series rating (the most recent rating).</p>` : ""}` : ""}
       ${epDescHTML(s, sheet.season, sheet.ep)}
       <button class="btn primary" data-act="rate-this">${s.seasons[sheet.season]?.[sheet.ep] ? "Change rating" : "Rate"}${multi ? " in " + esc(watchById(s, "current").name) : ""}</button></div>`;
   } else if (sheet.type === "profile" && sheet.draft.crop) {
